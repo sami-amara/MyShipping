@@ -13,9 +13,8 @@ namespace Business.Contracts.Shipment
 
         Task Create(ShippmentDto shippment);
         Task<bool> ChangeStatusAsync(Guid id, int status = 1);
-        Task<bool> DeleteAsync(Guid id);
-        //Task Approved(ShippmentDto shippment);
-        //Task Approved(ShippmentDto shippment, Guid userId);
+        //Task<bool> DeleteAsync(Guid id);
+       
          Task Approved(Guid shipmentId, Guid userId);
         public Task ReadyForShip(Guid id, Guid carrierId, Guid userId);
        

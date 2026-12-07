@@ -1,6 +1,7 @@
 using Business.Contracts;
 using Business.Contracts.Shipment;
 using Business.DTOS;
+using Business.Rules;
 using DataAccessLayer.Contracts;
 using Domains;
 using System;
@@ -35,7 +36,6 @@ namespace Business.Services.Shipment.ManageShipmentsState
         }
 
         public ShipmentStatusEnum TargetState { get => ShipmentStatusEnum.Deleted; }
-
         public async Task HandleState(ShippmentDto shipment)
         {
             // 1. Validate shipment exists
@@ -43,27 +43,19 @@ namespace Business.Services.Shipment.ManageShipmentsState
             if (currentShipment == null)
                 throw new InvalidOperationException("Shipment not found.");
 
-            // 2. Business Rule: Only allow deleting shipments in 'Created' status
-            if (currentShipment.CurrentState != (int)ShipmentStatusEnum.Created)
-            {
-                throw new InvalidOperationException("Only newly created shipments can be deleted.");
-            }
+            // 2. Business rules (unpaid and still Created), shared with the UI buttons
+            var ruleError = ShipmentPaymentRules.ValidateCanDelete(currentShipment.IsPaid, currentShipment.CurrentState);
+            if (ruleError != null)
+                throw new InvalidOperationException(ruleError);
 
-            // 3. Financial Rule: Prevent deleting paid shipments! Must use Refund/Cancel instead
-            if (currentShipment.IsPaid)
-            {
-                throw new InvalidOperationException("Paid shipments cannot be deleted. Please cancel or refund the shipment instead.");
-            }
-
-            // 4. Get the logged-in user and execute soft delete
+            // 3. Get the logged-in user and execute soft delete
             var userId = _userService.GetLoggedInUser();
             await _shipment.Delete(shipment.Id, userId);
 
-            // 5. Update status & history
+            // 4. Update status & history
             await _shipment.ChangeStatusAsync(shipment.Id, (int)TargetState);
             await _status.Add(shipment.Id, TargetState);
         }
-
-     
+        
     }
 }

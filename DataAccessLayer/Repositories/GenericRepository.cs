@@ -194,25 +194,48 @@ namespace DataAccessLayer.Repositories
        
 
 
-        public async Task<T> GetFirstOrDefault(Expression<Func<T, bool>> filter)
+        //public async Task<T> GetFirstOrDefault(Expression<Func<T, bool>> filter)
+        //{
+        //    try
+        //    {
+
+        //        var result = await _dbSet.Where(filter).AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
+        //        if (result == null)
+        //        {
+        //            throw new DataAccessExceptions(new Exception("Entity not found"), "Failed to Get First", _logger);
+        //        }
+        //        return result;
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        // Log the exception or handle it as needed
+        //        throw new DataAccessExceptions(ex, "Failed to Get First", _logger);
+        //    }
+        //}
+        public async Task<T?> GetFirstOrDefault(Expression<Func<T, bool>> filter)
         {
             try
             {
-
-                var result = await _dbSet.Where(filter).AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
-                if (result == null)
-                {
-                    throw new DataAccessExceptions(new Exception("Entity not found"), "Failed to Get First", _logger);
-                }
-                return result;
+                return await _dbSet.Where(filter).AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                // Log the exception or handle it as needed
                 throw new DataAccessExceptions(ex, "Failed to Get First", _logger);
             }
         }
-       
+
+        public async Task<bool> Exists(Expression<Func<T, bool>> filter)
+        {
+            try
+            {
+                return await _dbSet.AnyAsync(filter);
+            }
+            catch (Exception ex)
+            {
+                throw new DataAccessExceptions(ex,"Failed to check existence", _logger);
+            }
+        }
+
         public async Task<List<T>> GetList(Expression<Func<T, bool>> filter)
         {
             try

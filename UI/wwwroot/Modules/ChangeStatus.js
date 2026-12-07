@@ -132,55 +132,6 @@
                     }
                 }
 
-                // NOTE: legacy duplicate submit fallbacks are intentionally commented for testing cleanup.
-                // They can be removed permanently after verification.
-                /*
-                // Fallback: call ShipmentApiClient.changeStatus directly (no ShipmentService available)
-                if (window.ShipmentApiClient && typeof ShipmentApiClient.changeStatus === 'function') {
-                    try {
-                        const payload = (window.ShipmentService && typeof ShipmentService.getShipmentFormData === 'function') ? ShipmentService.getShipmentFormData() : {};
-                        if (id) payload.Id = id;
-                        ShipmentApiClient.changeStatus(id, payload)
-                            .then(() => { cleanup(); })
-                            .catch(err => { cleanup(); notifyError(err?.message || (alerts.changeStatusFailed || 'Failed to change status')); });
-                        return;
-                    } catch (e) {
-                        cleanup();
-                        notifyError(alerts.changeStatusApiCallFailed || 'Failed to call ShipmentApiClient.changeStatus');
-                        return;
-                    }
-                }
-
-                // Fallback to direct PUT
-                const payload = (window.ShipmentService && typeof ShipmentService.getShipmentFormData === 'function')
-                    ? ShipmentService.getShipmentFormData()
-                    : {};
-
-                if (id) payload.Id = id;
-
-                fetch('/api/Shipments/' + encodeURIComponent(id), {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',
-                body: JSON.stringify(payload)
-            })
-                    .then(async resp => {
-                        cleanup();
-                        const body = await resp.json().catch(() => null);
-                        if (resp.ok) {
-                            const redirectId = (body && (body.Data?.Id || body.Id || body.data?.Id)) || id;
-                            if (redirectId) window.location.href = '/admin/Shipments/ChangeStatus/' + encodeURIComponent(redirectId);
-                        } else {
-                            const errMsg = (body && (body.Message || body.message || body.title || body.Title)) || ('Server responded ' + resp.status);
-                            notifyError(errMsg);
-                        }
-                    })
-                    .catch(err => {
-                        cleanup();
-                        notifyError(err?.message || (alerts.networkError || 'Network error'));
-                    });
-                */
-
                 cleanup();
                 notifyError(alerts.changeStatusApiCallFailed || 'Failed to call ShipmentApiClient.changeStatus');
                 return;

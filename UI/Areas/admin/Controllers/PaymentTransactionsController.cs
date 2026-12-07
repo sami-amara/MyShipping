@@ -3,7 +3,7 @@ using Business.DTOS;
 using DataAccessLayer.Model;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using UI.Constants;
+using Business.Constants;
 using UI.Helpers;
 using AppResource;
 using Business.Contracts.Payments;

@@ -1,126 +1,70 @@
-﻿using Business.Contracts;
+﻿using Business.Constants;
+using Business.Contracts;
 using Business.Contracts.Shipment;
 using Business.DTOS;
-using Business.Services;
-using Business.Services.Shipment;
 using Business.Services.Shipment.ManageShipmentsState;
 using DataAccessLayer.Exceptions;
 using DataAccessLayer.Model;
-using Domains;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using WebApi.Models;
-
+using WebApi.Security;
 
 namespace WebApi.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
     [Authorize]
-
     public class ShipmentsController : ControllerBase
     {
-
+        private const int MaxPageSize = 50;
+        private const int MaxReasonLength = 500;
 
         private readonly ILogger<ShipmentsController> _logger;
         private readonly IShipmentQuery _shipmentQuery;
-        private readonly IShipmentCommand _shipmentCommand;
         private readonly IShipmentStateHandlerFactory _shipmentStateHandlerFactory;
-       
+        private readonly ICurrentUser _currentUser;
 
-        public ShipmentsController( 
+        public ShipmentsController(
             ILogger<ShipmentsController> logger,
             IShipmentQuery shipmentQuery,
-            IShipmentCommand shipmentCommand,
-            IShipmentStateHandlerFactory shipmentStateHandlerFactory)
-            
+            IShipmentStateHandlerFactory shipmentStateHandlerFactory,
+            ICurrentUser currentUser)
         {
-            _shipmentQuery = shipmentQuery;
             _logger = logger;
-            _shipmentCommand = shipmentCommand;
+            _shipmentQuery = shipmentQuery;
             _shipmentStateHandlerFactory = shipmentStateHandlerFactory;
-          
+            _currentUser = currentUser;
         }
 
-
-        [HttpPost("Create")]
-        [EnableRateLimiting("form-submit")]
-        public async Task<IActionResult> Create([FromBody] ShippmentDto shipment)
-        {
-            if (shipment == null)
-            {
-                return BadRequest(ApiResponse<string>.FailureResponse("Shipment data is null"));
-            }
-
-            if (!ModelState.IsValid)
-            {
-                var msErrors = ModelState
-                    .Where(kvp => kvp.Value.Errors.Any())
-                    .ToDictionary(
-                        kvp => kvp.Key,
-                        kvp => kvp.Value.Errors.Select(e => e.ErrorMessage).ToList()
-                    );
-
-                return BadRequest(new { errors = msErrors });
-            }
-
-            try
-            {
-                // Use the factory handler for Created state (ShipmentStatusEnum.Created = 1)
-                var handler = _shipmentStateHandlerFactory.GetHandler(ShipmentStatusEnum.Created);
-                await handler.HandleState(shipment);
-                return Ok(ApiResponse<bool>.SuccessResponse(true, "Shipment Created Successfully"));
-
-
-            }
-            catch (DataAccessExceptions daex)
-            {
-                _logger.LogError(daex, "Create database error");
-                var error = new Error("E002", "Database error");
-                return StatusCode(500, ApiResponse<string>.FailureResponse("Database error", new List<Error> { error }));
-            }
-            catch (Exception ex)
-            {
-
-                _logger.LogError(ex, "An error occurred while creating shipment");
-                var error = new Error("E001", "An error occurred");
-                return StatusCode(500, ApiResponse<List<ShippmentDto>>.FailureResponse("An error occurred", new List<Error> { error }));
-            }
-        }
-
+        // ------------------------------------------------------------------
+        // READ endpoints: a customer sees only their own shipments, staff see all.
+        // ------------------------------------------------------------------
 
         [HttpGet("paged")]
-        public async Task<ActionResult> GetPaged(
-            [FromQuery] int page = 1,
-            [FromQuery] int pageSize = 10,
-            [FromQuery] string sortBy = "CreatedDate",
-            [FromQuery] string sortDir = "desc")
+        public async Task<ActionResult> GetPaged([FromQuery] int page = 1, [FromQuery] int pageSize = 10)
         {
+            // Never trust paging values from the client: pageSize=1000000 would load the whole table.
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
             try
             {
-                var paged = await _shipmentQuery.GetAllShipments(page, pageSize);
-                //var paged = await _shipment.;
-                paged ??= new PagedResult<ShippmentDto>
-                {
-                    Items = new List<ShippmentDto>(),
-                    TotalCount = 0,
-                    Page = Math.Max(1, page),
-                    PageSize = Math.Max(1, pageSize)
-                };
+                var paged = await _shipmentQuery.GetShipments(
+                    pageNumber: page,
+                    pageSize: pageSize,
+                    isUserData: !User.IsStaff(),   // true = only the logged-in user's shipments
+                    statuses: null);
 
-                var result = new
+                return Ok(new
                 {
-                    Items = paged.Items ?? new List<ShippmentDto>(),
-                    Page = paged.Page,
-                    PageSize = paged.PageSize,
-                    TotalCount = paged.TotalCount,
-                    TotalPages = paged.TotalPages
-                };
-
-                return Ok(result);
+                    Items = paged?.Items ?? new List<ShippmentDto>(),
+                    Page = paged?.Page ?? page,
+                    PageSize = paged?.PageSize ?? pageSize,
+                    TotalCount = paged?.TotalCount ?? 0,
+                    TotalPages = paged?.TotalPages ?? 0
+                });
             }
             catch (Exception ex)
             {
@@ -129,23 +73,29 @@ namespace WebApi.Controllers
             }
         }
 
+        // Legacy non-paged list. Prefer /paged. Kept so existing callers keep working.
         [HttpGet]
         public async Task<ActionResult<ApiResponse<List<ShippmentDto>>>> Get()
         {
             try
             {
-                //var shipments = await _shipment.GetShippments();
-                var shipments = await _shipmentQuery.GetShipments();
-                if (shipments == null || shipments.Count == 0)
+                List<ShippmentDto> shipments;
+                if (User.IsStaff())
                 {
-                    var error = new Error("E003", "Shipments not found");
-                    return ApiResponse<List<ShippmentDto>>.FailureResponse("Shipments not found", new List<Error> { error });
+                    shipments = await _shipmentQuery.GetShipments() ?? new List<ShippmentDto>();
+                }
+                else
+                {
+                    var paged = await _shipmentQuery.GetShipments(1, MaxPageSize, isUserData: true, statuses: null);
+                    shipments = paged?.Items?.ToList() ?? new List<ShippmentDto>();
                 }
 
+                // An empty list is a valid answer, not a failure.
                 return Ok(ApiResponse<List<ShippmentDto>>.SuccessResponse(shipments));
             }
             catch (DataAccessExceptions ex)
             {
+                _logger.LogError(ex, "Database error getting shipments");
                 var error = new Error("E002", "Database error");
                 return StatusCode(500, ApiResponse<List<ShippmentDto>>.FailureResponse("Database error", new List<Error> { error }));
             }
@@ -157,399 +107,277 @@ namespace WebApi.Controllers
             }
         }
 
-
-        [HttpPost("{id}/ready")]
-        [EnableRateLimiting("form-submit")]
-        public async Task<IActionResult> MarkReady(Guid id, [FromQuery] Guid? carrierId = null)
-        {
-            if (id == Guid.Empty)
-                return BadRequest(new { success = false, message = "Invalid shipment ID" });
-
-            if (!Enum.IsDefined(typeof(ShipmentStatusEnum), (int)ShipmentStatusEnum.ReadyForShipping))
-                return BadRequest(ApiResponse<object>.FailureResponse("Invalid status value for ReadyForShipping"));
-
-            try
-            {
-                // Use the factory handler for ReadyForShipping state (ShipmentStatusEnum.ReadyForShipping = 4)
-                // CarrierId is passed via the DTO so ReadyForShippingShipment.HandleState can assign it
-                //await _shipmentCommand.ReadyForShip(id, carrierId ?? Guid.Empty);
-                var dto = new ShippmentDto
-                {
-                    Id = id,
-                    CurrentState = (int)ShipmentStatusEnum.ReadyForShipping,
-                    CarrierId = carrierId ?? Guid.Empty
-                };
-
-                var handler = _shipmentStateHandlerFactory.GetHandler(ShipmentStatusEnum.ReadyForShipping);
-                await handler.HandleState(dto);
-
-                return Ok(ApiResponse<bool>.SuccessResponse(true, "Shipment Ready For Shipping"));
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to mark shipment {Id} as ready", id);
-                return StatusCode(500, ApiResponse<object>.FailureResponse("Failed To Mark Shipment Ready For Shipping"));
-            }
-        }
-
-
-        [HttpPost("{id}/ChangeStatus")]
-        [EnableRateLimiting("form-submit")]
-        // NOTE: this endpoint handles change status to make Edit Shipment and to Approve shipment
-
-        public async Task<IActionResult> ChangeStatus(Guid id, [FromBody] ShippmentDto data)
-        {
-            if (data == null)
-            {
-                return BadRequest(ApiResponse<object>.FailureResponse("Invalid request payload"));
-            }
-
-            try
-            {
-                ShipmentStatusEnum targetStatus = (ShipmentStatusEnum)data.CurrentState;
-
-                // REMOVED: Payment validation moved to state handlers
-                // Each state handler (ApproveShipment, EditShipment) 
-
-
-                var result = _shipmentStateHandlerFactory.GetHandler(targetStatus);
-                await result.HandleState(data);
-
-                return Ok(ApiResponse<object>.SuccessResponse(result, "Shipment status changed successfully."));
-            }
-            catch (InvalidOperationException invOpEx)
-            {
-                // State handler business rule violation (e.g., unpaid shipment cannot be approved)
-                _logger.LogWarning(invOpEx, "Business rule violation for shipment {Id}", id);
-                return BadRequest(ApiResponse<object>.FailureResponse(invOpEx.Message));
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error changing status for shipment {Id}", id);
-                var error = new Error("E001", "An error occurred");
-                return StatusCode(500, ApiResponse<object>.FailureResponse("An error occurred", new List<Error> { error }));
-            }
-        }
-
-        //[HttpPost("{id}/UpdateStatus")]
-        //[EnableRateLimiting("form-submit")]
-        //// MINIMAL STATUS UPDATE ENDPOINT - Should NOT require full DTO validation
-        //// Used by: Shipped, Delivered, Cancelled, Returned, Deleted terminal states
-        //// THIS ENDPOINT WAS CAUSING 400 VALIDATION ERRORS because it passes minimal DTO to state handlers
-
-        //public async Task<IActionResult> UpdateStatus(Guid id, [FromQuery] int newState)
-        //{
-        //    if (id == Guid.Empty)
-        //        return BadRequest(ApiResponse<object>.FailureResponse("Invalid shipment ID"));
-
-        //    if (!Enum.IsDefined(typeof(ShipmentStatusEnum), newState))
-        //        return BadRequest(ApiResponse<object>.FailureResponse($"Invalid status value: {newState}"));
-
-        //    try
-        //    {
-        //        ShipmentStatusEnum targetStatus = (ShipmentStatusEnum)newState;
-
-        //        // PROBLEM: This minimal DTO only has Id and CurrentState
-        //        // But state handlers might require full shipment data for validation
-        //        var data = new ShippmentDto { Id = id, CurrentState = newState };
-
-        //        // ISSUE: GetHandler returns handlers that may validate full DTO fields
-        //        // causing errors like: Width, Height, Length, Weight, UserSender, UserReceiver required
-        //        var result = _shipmentStateHandlerFactory.GetHandler(targetStatus);
-        //        await result.HandleState(data);
-
-        //        return Ok(ApiResponse<object>.SuccessResponse(null, "Status updated successfully"));
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        _logger.LogError(ex, "Failed to update status for shipment {Id} to {State}", id, newState);
-        //        var error = new Error("E001", "An error occurred");
-        //        return StatusCode(500, ApiResponse<object>.FailureResponse("An error occurred", new List<Error> { error }));
-        //    }
-        //}
-
-
-        [HttpPost("{id}/UpdateStatus")]
-        [EnableRateLimiting("form-submit")]
-        public async Task<IActionResult> UpdateStatus(
-            Guid id,
-            [FromQuery] int newState,
-            [FromQuery] string? reason = null,       // 👈 Receives the user's typed reason!
-            [FromQuery] Guid? carrierId = null)      // 👈 Receives carrier if applicable
-        {
-            if (id == Guid.Empty)
-                return BadRequest(ApiResponse<object>.FailureResponse("Invalid shipment ID"));
-
-            if (!Enum.IsDefined(typeof(ShipmentStatusEnum), newState))
-                return BadRequest(ApiResponse<object>.FailureResponse($"Invalid status value: {newState}"));
-
-            try
-            {
-                ShipmentStatusEnum targetStatus = (ShipmentStatusEnum)newState;
-
-                // ✅ Now the DTO carries the reason and carrier into the State Handlers!
-                var data = new ShippmentDto
-                {
-                    Id = id,
-                    CurrentState = newState,
-                    CarrierId = carrierId,
-                    CancellationReason = reason,
-                    ReturnReason = reason,
-                    RefundReason = reason
-                };
-
-                var handler = _shipmentStateHandlerFactory.GetHandler(targetStatus);
-                await handler.HandleState(data);
-
-                return Ok(ApiResponse<object>.SuccessResponse(null, "Status updated successfully"));
-            }
-            catch (InvalidOperationException invOpEx)
-            {
-                _logger.LogWarning(invOpEx, "Business rule violation for shipment {Id}", id);
-                return BadRequest(ApiResponse<object>.FailureResponse(invOpEx.Message));
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to update status for shipment {Id} to {State}", id, newState);
-                var error = new Error("E001", "An error occurred");
-                return StatusCode(500, ApiResponse<object>.FailureResponse("An error occurred", new List<Error> { error }));
-            }
-        }
-
-        [HttpGet("{id}")]
+        [HttpGet("{id:guid}")]
         public async Task<ActionResult<ApiResponse<ShippmentDto>>> GetById(Guid id)
         {
             try
             {
                 var dto = await _shipmentQuery.GetByIdAsync(id);
-                if (dto == null)
+
+                // Same answer for "does not exist" and "not yours", so nobody can probe for valid IDs.
+                if (dto == null || !User.CanView(dto, _currentUser.GetLoggedInUser()))
                 {
                     return NotFound(ApiResponse<ShippmentDto>.FailureResponse("Shipment not found", new List<Error> { new Error("E003", "Shipment not found") }));
                 }
+
                 return Ok(ApiResponse<ShippmentDto>.SuccessResponse(dto));
             }
             catch (DataAccessExceptions ex)
             {
-                _logger.LogError(ex, "Database error getting shipment with ID {id}", id);
+                _logger.LogError(ex, "Database error getting shipment with ID {Id}", id);
                 var error = new Error("E002", "Database error");
                 return StatusCode(500, ApiResponse<ShippmentDto>.FailureResponse("Database error", new List<Error> { error }));
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error getting shipment with ID {id}", id);
+                _logger.LogError(ex, "Error getting shipment with ID {Id}", id);
                 var error = new Error("E001", "An error occurred");
                 return StatusCode(500, ApiResponse<ShippmentDto>.FailureResponse("An error occurred", new List<Error> { error }));
             }
         }
 
+        // ------------------------------------------------------------------
+        // WRITE endpoints: one endpoint per status, each with its own roles.
+        // ------------------------------------------------------------------
 
+        /// <summary>Any logged-in customer can create a shipment.</summary>
+        [HttpPost("Create")]
+        [EnableRateLimiting("form-submit")]
+        public async Task<IActionResult> Create([FromBody] ShippmentDto shipment)
+        {
+            if (shipment == null)
+                return BadRequest(ApiResponse<string>.FailureResponse("Shipment data is null"));
 
-        //[HttpPost("{id}/shipped")]
-        //[EnableRateLimiting("form-submit")]
-        //public async Task<IActionResult> MarkShipped(Guid id)
-        //{
-        //    if (id == Guid.Empty)
-        //        return BadRequest(new { success = false, message = "Invalid shipment ID" });
+            if (!ModelState.IsValid)
+            {
+                var msErrors = ModelState
+                    .Where(kvp => kvp.Value != null && kvp.Value.Errors.Any())
+                    .ToDictionary(
+                        kvp => kvp.Key,
+                        kvp => kvp.Value!.Errors.Select(e => e.ErrorMessage).ToList());
+                return BadRequest(new { errors = msErrors });
+            }
 
-        //    try
-        //    {
+            try
+            {
+                var handler = _shipmentStateHandlerFactory.GetHandler(ShipmentStatusEnum.Created);
+                await handler.HandleState(shipment);
+                return Ok(ApiResponse<bool>.SuccessResponse(true, "Shipment Created Successfully"));
+            }
+            catch (DataAccessExceptions daex)
+            {
+                _logger.LogError(daex, "Create database error");
+                var error = new Error("E002", "Database error");
+                return StatusCode(500, ApiResponse<string>.FailureResponse("Database error", new List<Error> { error }));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "An error occurred while creating shipment");
+                var error = new Error("E001", "An error occurred");
+                return StatusCode(500, ApiResponse<string>.FailureResponse("An error occurred", new List<Error> { error }));
+            }
+        }
 
-        //        await _shipmentCommand.Shipped(id, DateTime.Now);
+        [HttpPost("{id:guid}/update")]
+        [EnableRateLimiting("form-submit")]
+        public async Task<IActionResult> Update(Guid id, [FromBody] UpdateShipmentRequest request)
+        {
+            if (request == null)
+                return BadRequest(ApiResponse<object>.FailureResponse("Invalid request payload"));
 
-        //        var updated = await _shipmentQuery.GetByIdAsync(id);
-        //        return Ok(ApiResponse<bool>.SuccessResponse(true, "Shipment Ready Fro Shipped"));
+            if (id == Guid.Empty)
+                return BadRequest(ApiResponse<object>.FailureResponse("A valid shipment ID is required"));
 
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        _logger.LogError(ex, "Failed to mark shipment {Id} as ready", id);
-        //        return StatusCode(500, ApiResponse<object>.FailureResponse("Failed To Mark Shipment Ready For Shipment"));
-        //    }
-        //}
+            try
+            {
+                var existing = await _shipmentQuery.GetByIdAsync(id);
+                if (existing == null || !User.IsOwnerOrAdmin(existing, _currentUser.GetLoggedInUser()))
+                    return NotFound(ApiResponse<object>.FailureResponse("Shipment not found"));
 
+                // Only the editable values are copied from the request.
+                var data = new ShippmentDto
+                {
+                    Id = id,
+                    ShippingDate = request.ShippingDate,
+                    ShippingTypeId = request.ShippingTypeId,
+                    ShipingPackgingId = request.ShipingPackgingId,
+                    Width = request.Width,
+                    Height = request.Height,
+                    Weight = request.Weight,
+                    Length = request.Length,
+                    PackageValue = request.PackageValue,
+                    UserSender = new UserSenderDto
+                    {
+                        SenderName = request.Sender.Name,
+                        Contact = request.Sender.Contact,
+                        Phone = request.Sender.Phone,
+                        Email = request.Sender.Email,
+                        CountryId = request.Sender.CountryId,
+                        CityId = request.Sender.CityId,
+                        Address = request.Sender.Address,
+                        OtherAddress = request.Sender.OtherAddress,
+                        PostalCode = request.Sender.PostalCode,
+                        IsDefault = request.Sender.IsDefault
+                    },
+                    UserReceiver = new UserReceiverDto
+                    {
+                        ReceiverName = request.Receiver.Name,
+                        Contact = request.Receiver.Contact,
+                        Phone = request.Receiver.Phone,
+                        Email = request.Receiver.Email,
+                        CountryId = request.Receiver.CountryId,
+                        CityId = request.Receiver.CityId,
+                        Address = request.Receiver.Address,
+                        OtherAddress = request.Receiver.OtherAddress,
+                        PostalCode = request.Receiver.PostalCode,
+                        IsDefault = request.Receiver.IsDefault
+                    }
+                };
 
+                data.CurrentState = (int)ShipmentStatusEnum.Updated;
+                return await RunHandlerAsync(data, ShipmentStatusEnum.Updated, "Shipment updated successfully.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error updating shipment {Id}", id);
+                return Failure500();
+            }
+        }
 
-        //[HttpPost("{id}/approved")]
-        //[EnableRateLimiting("form-submit")]
-        //public async Task<IActionResult> Approved(Guid id, [FromBody] ShippmentDto dto)
-        //{
-        //    if (id == Guid.Empty || dto == null || id != dto.Id)
-        //        return BadRequest(new { success = false, message = "Invalid shipment ID or payload" });
+        [HttpPost("{id:guid}/approve")]
+        [Authorize(Roles = $"{RoleNames.Admin},{RoleNames.Reviewer}")]
+        [EnableRateLimiting("form-submit")]
+        public Task<IActionResult> Approve(Guid id) =>
+            Transition(id, ShipmentStatusEnum.Approved, "Shipment approved successfully.");
 
-        //    try
-        //    {
-        //        await _shipmentCommand.Approved(dto);
-        //        var updated = await _shipmentQuery.GetByIdAsync(id);
-        //        return Ok(ApiResponse<bool>.SuccessResponse(true, "Shipment approved"));
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        _logger.LogError(ex, "Failed to approve shipment {Id}", id);
-        //        return StatusCode(500, ApiResponse<object>.FailureResponse("Failed to approve shipment"));
-        //    }
-        //}
+        [HttpPost("{id:guid}/ready")]
+        [Authorize(Roles = $"{RoleNames.Admin},{RoleNames.Operation}")]
+        [EnableRateLimiting("form-submit")]
+        public Task<IActionResult> MarkReady(Guid id, [FromQuery] Guid? carrierId = null) =>
+            Transition(id, ShipmentStatusEnum.ReadyForShipping, "Shipment ready for shipping.",
+                dto => dto.CarrierId = carrierId ?? Guid.Empty);
 
+        [HttpPost("{id:guid}/shipped")]
+        [Authorize(Roles = $"{RoleNames.Admin},{RoleNames.OperationManager}")]
+        [EnableRateLimiting("form-submit")]
+        public Task<IActionResult> MarkShipped(Guid id) =>
+            Transition(id, ShipmentStatusEnum.Shipped, "Shipment marked as shipped.");
 
+        [HttpPost("{id:guid}/delivered")]
+        [Authorize(Roles = $"{RoleNames.Admin},{RoleNames.OperationManager}")]
+        [EnableRateLimiting("form-submit")]
+        public Task<IActionResult> MarkDelivered(Guid id) =>
+            Transition(id, ShipmentStatusEnum.Delivered, "Shipment marked as delivered.");
 
-        //[HttpPut("{id}")]
-        //[EnableRateLimiting("form-submit")]
-        //public async Task<ActionResult<ApiResponse<bool>>> EditPut(Guid id, [FromBody] ShippmentDto dto)
-        //{
-        //    if (id == Guid.Empty || dto == null || id != dto.Id)
-        //        return BadRequest(ApiResponse<bool>.FailureResponse("Invalid request payload."));
+        [HttpPost("{id:guid}/cancel")]
+        [Authorize(Roles = $"{RoleNames.Admin}")]
+        [EnableRateLimiting("form-submit")]
+        public Task<IActionResult> Cancel(Guid id, [FromBody] StatusReasonRequest? body) =>
+            Transition(id, ShipmentStatusEnum.Cancelled, "Shipment cancelled.",
+                dto => dto.CancellationReason = body?.Reason?.Trim(),
+                reason: body?.Reason, reasonRequired: true);
 
-        //    if (!ModelState.IsValid)
-        //    {
-        //        var msErrors = ModelState
-        //            .Where(kvp => kvp.Value.Errors.Any())
-        //            .ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Errors.Select(e => e.ErrorMessage).ToList());
-        //        return BadRequest(new { errors = msErrors });
-        //    }
+        [HttpPost("{id:guid}/return")]
+        [Authorize(Roles = $"{RoleNames.Admin},{RoleNames.OperationManager}")]
+        [EnableRateLimiting("form-submit")]
+        public Task<IActionResult> Return(Guid id, [FromBody] StatusReasonRequest? body) =>
+            Transition(id, ShipmentStatusEnum.Returned, "Shipment marked as returned.",
+                dto => dto.ReturnReason = body?.Reason?.Trim(),
+                reason: body?.Reason, reasonRequired: true);
 
-        //    try
-        //    {
-        //        // Fix: Edit returns Task not Task<bool>, so just await it, don't assign
-        //        await _shipmentCommand.Edit(dto).ConfigureAwait(false);
+        [HttpPost("{id:guid}/delete")]
+        [EnableRateLimiting("form-submit")]
+        public Task<IActionResult> Delete(Guid id) =>
+            Transition(id, ShipmentStatusEnum.Deleted, "Shipment deleted.");
+       
+        // ------------------------------------------------------------------
+        // Helpers
+        // ------------------------------------------------------------------
 
-        //        // If no exception, assume update succeeded
-        //        return Ok(ApiResponse<bool>.SuccessResponse(true, "Updated"));
-        //    }
-        //    catch (DataAccessExceptions dex)
-        //    {
-        //        _logger.LogError(dex, "Update database error for {Id}", id);
-        //        var error = new Error("E002", "Database error");
-        //        return StatusCode(500, ApiResponse<bool>.FailureResponse("Database error", new List<Error> { error }));
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        _logger.LogError(ex, "API Edit failed for shipment {Id}", id);
-        //        return StatusCode(500, ApiResponse<bool>.FailureResponse("An error occurred while updating the shipment."));
-        //    }
-        //}
+        /// <summary>Validates the id and reason, builds the minimal DTO and runs the state handler.</summary>
+        private async Task<IActionResult> Transition(
+            Guid id,
+            ShipmentStatusEnum target,
+            string successMessage,
+            Action<ShippmentDto>? configure = null,
+            string? reason = null,
+            bool reasonRequired = false)
+        {
+            if (id == Guid.Empty)
+                return BadRequest(ApiResponse<object>.FailureResponse("Invalid shipment ID"));
 
-        //[HttpPost("{id}")]
-        //[EnableRateLimiting("form-submit")]
-        //public Task<ActionResult<ApiResponse<bool>>> EditPost(Guid id, [FromBody] ShippmentDto dto)
-        //{
-        //    // Compatibility wrapper: delegate to PUT handler to keep a single update code path.
-        //    return EditPut(id, dto);
-        //}
+            if (reasonRequired && string.IsNullOrWhiteSpace(reason))
+                return BadRequest(ApiResponse<object>.FailureResponse("A reason is required"));
 
+            if (reason != null && reason.Length > MaxReasonLength)
+                return BadRequest(ApiResponse<object>.FailureResponse($"The reason must be {MaxReasonLength} characters or fewer"));
 
+            var dto = new ShippmentDto { Id = id, CurrentState = (int)target };
+            configure?.Invoke(dto);
 
+            try
+            {
+                return await RunHandlerAsync(dto, target, successMessage);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to move shipment {Id} to {Target}", id, target);
+                return Failure500();
+            }
+        }
 
+        private async Task<IActionResult> RunHandlerAsync(ShippmentDto dto, ShipmentStatusEnum target, string successMessage)
+        {
+            try
+            {
+                var handler = _shipmentStateHandlerFactory.GetHandler(target);
+                await handler.HandleState(dto);
+                return Ok(ApiResponse<object>.SuccessResponse(null, successMessage));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Not the owner. Already written to the Security Audit log by the service.
+                return NotFound(ApiResponse<object>.FailureResponse("Shipment not found"));
+            }
+            catch (InvalidOperationException invOpEx)
+            {
+                // Business rule from the state handler, e.g. "must be paid before it can be approved".
+                _logger.LogWarning(invOpEx, "Business rule violation for shipment {Id} -> {Target}", dto.Id, target);
+                return BadRequest(ApiResponse<object>.FailureResponse(invOpEx.Message));
+            }
+        }
 
+        private ObjectResult Failure500()
+        {
+            var error = new Error("E001", "An error occurred");
+            return StatusCode(500, ApiResponse<object>.FailureResponse("An error occurred", new List<Error> { error }));
+        }
+    }
 
-
-
-
-        ////[HttpDelete("{id}")] // This specifies a DELETE request to /api/Shipments/{id}
-
-        //////[HttpDelete("{id}/Delete")]
-        ///// <summary>
-        ///// Deletes a shipment by id.
-        ///// DEPRECATED: Use POST /api/Shipments/{id}/UpdateStatus?newState=0 instead for consistency with state pattern.
-        ///// This endpoint is maintained for backward compatibility and delegates to the DeletedShipment state handler.
-        ///// </summary>
-        ///// <param name="id"></param>
-        ///// <returns></returns>
-        ///// // add the extra route attribute so both /{id} and /{id}/Delete map to this action
-        //[HttpDelete("{id}")]
-        //[HttpDelete("{id}/Delete")]
-        //[EnableRateLimiting("form-submit")]
-        //[Obsolete("Use POST /api/Shipments/{id}/UpdateStatus?newState=0 instead for consistency with state pattern")]
-        //public async Task<ActionResult<ApiResponse<object>>> Delete(Guid id)
-        //{
-        //    if (id == Guid.Empty)
-        //        return BadRequest(ApiResponse<object>.FailureResponse("Invalid id"));
-
-        //    try
-        //    {
-        //        // ✅ Delegate to state handler for consistency with Approved, Shipped, Delivered, etc.
-        //        // This ensures status history is tracked and soft-delete infrastructure is used
-        //        var data = new ShippmentDto { Id = id, CurrentState = (int)ShipmentStatusEnum.Deleted };
-        //        var handler = _shipmentStateHandlerFactory.GetHandler(ShipmentStatusEnum.Deleted);
-        //        await handler.HandleState(data);
-
-        //        return Ok(ApiResponse<object>.SuccessResponse(null, "Shipment deleted"));
-        //    }
-        //    catch (DataAccessExceptions ex)
-        //    {
-        //        _logger.LogError(ex, "Delete database error for {Id}", id);
-        //        var error = new Error("E002", "Database error");
-        //        return StatusCode(500, ApiResponse<object>.FailureResponse("Database error", new List<Error> { error }));
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        _logger.LogError(ex, "Error deleting shipment {Id}", id);
-        //        var error = new Error("E001", "An error occurred");
-        //        return StatusCode(500, ApiResponse<object>.FailureResponse("An error occurred", new List<Error> { error }));
-        //    }
-        //}
-
-
-
-
-
-
-        //[HttpPost("{id}/approved")]
-        //[EnableRateLimiting("form-submit")]
-        //public async Task<IActionResult> Approved(Guid id, [FromBody] ShippmentDto dto)
-        //{
-        //    if (id == Guid.Empty || dto == null || id != dto.Id)
-        //        return BadRequest(new { success = false, message = "Invalid shipment ID or payload" });
-
-        //    try
-        //    {
-        //        await _shipmentCommand.Approved(dto);
-        //        var updated = await _shipmentQuery.GetByIdAsync(id);
-        //        return Ok(ApiResponse<bool>.SuccessResponse(true, "Shipment approved"));
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        _logger.LogError(ex, "Failed to approve shipment {Id}", id);
-        //        return StatusCode(500, ApiResponse<object>.FailureResponse("Failed to approve shipment"));
-        //    }
-        //}
-
-        //[HttpPost("{id}/changestatus")]
-        //[EnableRateLimiting("form-submit")]
-        //public async Task<ActionResult<ApiResponse<object>>> ChangeStatus(Guid id, [FromQuery] int newState = 0)
-        //{
-        //    if (id == Guid.Empty) return BadRequest(ApiResponse<object>.FailureResponse("Invalid id"));
-
-        //    try
-        //    {
-        //        // Call service ChangeStatusAsync directly (no reflection/invoke)
-        //        var ok = await _shipmentCommand.ChangeStatusAsync(id, newState).ConfigureAwait(false);
-        //        if (!ok)
-        //        {
-        //            return StatusCode(500, ApiResponse<object>.FailureResponse("Failed to change status"));
-        //        }
-
-        //        return Ok(ApiResponse<object>.SuccessResponse(null, "Status changed"));
-        //    }
-        //    catch (DataAccessExceptions ex)
-        //    {
-        //        _logger.LogError(ex, "ChangeStatus database error for {Id}", id);
-        //        var error = new Error("E002", "Database error");
-        //        return StatusCode(500, ApiResponse<object>.FailureResponse("Database error", new List<Error> { error }));
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        _logger.LogError(ex, "Error changing status for {Id}", id);
-        //        var error = new Error("E001", "An error occurred");
-        //        return StatusCode(500, ApiResponse<object>.FailureResponse("An error occurred", new List<Error> { error }));
-        //    }
-        //}
-
-
-
-
-
-
+    /// <summary>Body for the endpoints that need a typed reason (cancel, return).</summary>
+    public class StatusReasonRequest
+    {
+        public string? Reason { get; set; }
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

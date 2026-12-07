@@ -19,8 +19,8 @@ namespace Business.Services
 {
     public class SbuscriptionPackageService : BaseService<TbSubscriptionPackage, SubscriptionPackageDto>, ISubscriptionPackage
     {
-        public SbuscriptionPackageService(IGenericRepository<TbSubscriptionPackage> repository, IMapper mapper, IUserService userService) 
-            : base(repository, mapper, userService)
+        public SbuscriptionPackageService(IGenericRepository<TbSubscriptionPackage> repository, IMapper mapper, ICurrentUser currentUser) 
+            : base(repository, mapper, currentUser)
         {
 
         }

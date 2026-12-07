@@ -25,8 +25,10 @@ namespace Business.Services.Shipment
     {
 
 
-        IUserService _userService;
-       
+        //IUserService _userService;
+        ICurrentUser _currentUser;
+        IUserDirectory _userDirectory;
+
         IGenericRepository<TbShippment> _repo;
       
         //private readonly UserManager<ApplicationUser> _userManager; // 👈 Add this
@@ -39,12 +41,14 @@ namespace Business.Services.Shipment
         /// <param name="userSender">Service for managing user sender data (currently unused in constructor)</param>
         /// <param name="mapper">AutoMapper instance for entity-to-DTO mapping</param>
         public ShipmentQueryServic(IGenericRepository<TbShippment> repo,
-                                 IUserService userService, 
-                                 IMapper mapper) : base(repo, mapper, userService)
+                                 ICurrentUser currentUser,
+                                 IUserDirectory userDirectory,
+                                 IMapper mapper) : base(repo, mapper, currentUser)
         {
             // Initialize dependencies for shipment queries
             _repo = repo;
-            _userService = userService;
+            _currentUser = currentUser;
+            _userDirectory = userDirectory;
             _mapper = mapper;
            
         }
@@ -55,7 +59,7 @@ namespace Business.Services.Shipment
 
 
             if (dto == null) return;
-            var names = await _userService.GetUserDisplayNamesAsync(new[]
+            var names = await _userDirectory.GetUserDisplayNamesAsync(new[]
             {
                     dto.CreatedBy,
                     dto.ApprovedBy,
@@ -90,7 +94,7 @@ namespace Business.Services.Shipment
             try
             {
                 // ✅ Get the current logged-in user's ID to filter their shipments only
-                var userId = _userService.GetLoggedInUser();
+                var userId = _currentUser.GetLoggedInUser();
                 // ✅ Query database with filter, projection, ordering, and eager loading
                 var shipments = await _repo.GetList(
                     filter: a => a.CreatedBy == userId,  // Only return shipments created by current user
@@ -158,9 +162,6 @@ namespace Business.Services.Shipment
             List<ShipmentStatusEnum>? statuses, 
             string searchTerm = null, bool? isPaid = null)
         {
-
-
-
             try
             {
 
@@ -176,7 +177,7 @@ namespace Business.Services.Shipment
                 }
 
 
-                var userId = _userService.GetLoggedInUser();
+                var userId = _currentUser.GetLoggedInUser();
 
                 // ✅ Build dynamic filter expression based on parameters
                 Expression<Func<TbShippment, bool>> filter;

@@ -1,4 +1,4 @@
-﻿namespace UI.Constants
+﻿namespace Business.Constants
 {
     public static class RoleNames
     {
@@ -6,5 +6,6 @@
         public const string Reviewer = "Reviewer";
         public const string Operation = "Operation";
         public const string OperationManager = "OperationManager";
+        public const string User = "User";
     }
 }

@@ -30,7 +30,7 @@ namespace Business.DTOS
                      
 
         [Required(ErrorMessageResourceType = typeof(ValidationMessages), ErrorMessageResourceName = "ShippingTypeIdRequired", AllowEmptyStrings = false)]
-        public Guid? ShippingTypeId { get; set; }
+        public Guid ShippingTypeId { get; set; }
 
         [Required(ErrorMessageResourceType = typeof(ValidationMessages), ErrorMessageResourceName = "PackagingIdRequired", AllowEmptyStrings = false)]
         public Guid? ShipingPackgingId { get; set; }

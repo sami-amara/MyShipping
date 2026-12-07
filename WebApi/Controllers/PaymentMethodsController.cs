@@ -75,6 +75,7 @@ namespace WebApi.Controllers
             }
         }
 
+        [Authorize]
         [HttpPost("calculate-total")]
         public async Task<ActionResult<ApiResponse<decimal>>> CalculateTotal([FromBody] CalculateTotalRequest request)
         {

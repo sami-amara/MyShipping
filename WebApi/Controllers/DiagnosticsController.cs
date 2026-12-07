@@ -7,7 +7,8 @@ namespace WebApi.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize] 
+  
+  
     public class DiagnosticsController : ControllerBase
     {
         // GET api/diagnostics/whoami

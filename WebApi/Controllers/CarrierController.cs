@@ -82,8 +82,5 @@ namespace WebApi.Controllers
                 return ApiResponse<CarrierDto>.FailureResponse("An error occurred", new List<Error> { error });
             }
         }
-
-
-
     }
 }

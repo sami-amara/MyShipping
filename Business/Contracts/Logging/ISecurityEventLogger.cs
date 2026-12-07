@@ -92,39 +92,33 @@ namespace Business.Contracts.Logging
         /// Logs successful email address confirmation.
         /// </summary>
         void LogEmailConfirmed(string userId, string email);
-
         /// <summary>
         /// Logs user logout.
         /// </summary>
         void LogLogout(string userId);
-
         /// <summary>
         /// Logs a successful password change by authenticated user.
         /// </summary>
         void LogPasswordChangeSuccess(string userId, string email);
-
         /// <summary>
         /// Logs a failed password change attempt.
         /// </summary>
         void LogPasswordChangeFailed(string email, string reason);
-
-
         /// <summary>Logs that a reactivation code was emailed. The code itself must never be passed in.</summary>
         void LogReactivationCodeSent(string userId, string email);
-
         /// <summary>Logs a wrong or expired reactivation code.</summary>
         void LogReactivationCodeFailed(string email, string reason);
-
         /// <summary>Logs a reactivated account (self-service or by an admin).</summary>
         void LogAccountReactivated(string userId, string email, string initiatedBy);
-
-
-
         /// <summary>
         /// Logs a failed email confirmation attempt.
         /// </summary>
         void LogEmailConfirmationFailed(string userId, string reason);
+        /// <summary>A logged-in user called an endpoint their role is not allowed to use (403).</summary>
+        void LogAccessDenied(string? userId, string? email, string endpoint, string userRoles, string requiredRoles);
 
+        /// <summary>A business rule rejected an action the user was allowed to try (for example refunding a shipped shipment).</summary>
+        void LogBusinessRuleRejected(string eventType, string? userId, string? email, Guid? shipmentId, string reason, string? endpoint = null);
         Task LogShipmentStatusChanged(
             Guid shipmentId,
             string status,

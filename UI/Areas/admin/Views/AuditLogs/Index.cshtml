@@ -1,0 +1,193 @@
+﻿@using Business.Constants
+@model UI.Models.AccountAuditLogsViewModel
+@{
+    ViewData["Title"] = Labels.AuditLogs;
+    var pager = Model.Pager;
+    var availableActions = ViewBag.AvailableActions as IEnumerable<string> ?? Array.Empty<string>();
+}
+<style>
+    .filter-control {
+        height: 38px !important;
+    }
+</style>
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title"><i class="mdi mdi-clipboard-text-outline me-2"></i>@Labels.AuditLogs</h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item">@Labels.Configurations</li>
+                <li class="breadcrumb-item active" aria-current="page">@Labels.AuditLogs</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <p class="text-muted">@ResourceTextHelper.L("AuditLogsDescription", "View all account activities for compliance and security monitoring")</p>
+
+            <form method="get" asp-controller="AuditLogs" asp-action="Index" class="row g-3 align-items-end">
+
+                <div class="col-md-4">
+                    <label class="form-label">@ResourceTextHelper.L("SearchByEmail", "Search by Email")</label>
+                    <input type="text"
+                           name="email"
+                           class="form-control filter-control"
+                           placeholder="user@example.com"
+                           value="@Model.Email" />
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label">@ResourceTextHelper.L("FilterByAction", "Filter by Action")</label>
+                    <select name="actionFilter" class="form-select filter-control">
+                        <option value="">@ResourceTextHelper.L("AllActions", "All Actions")</option>
+                        @foreach (var act in availableActions)
+                        {
+                            <option value="@act" selected="@(Model.ActionFilter == act)">@act</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label invisible">@ResourceTextHelper.L("Search", "Search")</label>
+                    <button type="submit" class="btn btn-primary filter-control w-100">
+                        <i class="mdi mdi-magnify me-1"></i>@ResourceTextHelper.L("Search", "Search")
+                    </button>
+                </div>
+
+            </form>
+
+            <!-- One row per event, the reason is a column -->
+            @if (Model.Paged.Items.Any())
+            {
+                <div class="table-responsive mt-4">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>@Labels.Time</th>
+                                <th>@Labels.User</th>
+                                <th>@Labels.Action</th>
+                                <th>@Labels.Status</th>
+                                <th>@Labels.InitiatedBy</th>
+                                <th>@Labels.IPAddress</th>
+                                <th>@Labels.Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var log in Model.Paged.Items)
+                            {
+                                var badge = GetActionBadge(log.Action);
+                                <tr>
+                                    <td class="text-nowrap">
+                                        <small>@log.Timestamp.ToString("MMM dd yyyy HH:mm:ss")</small>
+                                    </td>
+                                    <td>
+                                        <strong>@log.UserEmail</strong><br />
+                                        <small class="text-muted">@log.UserName</small>
+                                    </td>
+                                    <td>@log.Action</td>
+                                    <td>
+                                        <span class="badge-soft badge-soft-@badge.Tone">
+                                            <i class="mdi @badge.Icon"></i>@badge.Text
+                                        </span>
+                                    </td>
+                                    <td>@log.InitiatedBy</td>
+                                    <td>@log.IpAddress</td>
+                                    <td class="text-wrap">
+                                        @if (string.IsNullOrWhiteSpace(log.Reason))
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                        else
+                                        {
+                                            <small class="text-muted">@log.Reason</small>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (pager.TotalPages > 1)
+                {
+                    <nav aria-label="@Labels.AuditLogs" class="mt-4">
+                        <ul class="pagination justify-content-center">
+                            <li class="page-item @(pager.HasPrevious ? "" : "disabled")">
+                                <a class="page-link" asp-controller="AuditLogs" asp-action="Index" asp-route-page="@pager.PrevPage"
+                                   asp-route-email="@Model.Email" asp-route-actionFilter="@Model.ActionFilter">@ResourceTextHelper.L("Previous", "Previous")</a>
+                            </li>
+                            @for (var i = pager.Start; i <= pager.End; i++)
+                            {
+                                <li class="page-item @(i == pager.Page ? "active" : "")">
+                                    <a class="page-link" asp-controller="AuditLogs" asp-action="Index" asp-route-page="@i"
+                                       asp-route-email="@Model.Email" asp-route-actionFilter="@Model.ActionFilter">@i</a>
+                                </li>
+                            }
+                            <li class="page-item @(pager.HasNext ? "" : "disabled")">
+                                <a class="page-link" asp-controller="AuditLogs" asp-action="Index" asp-route-page="@pager.NextPage"
+                                   asp-route-email="@Model.Email" asp-route-actionFilter="@Model.ActionFilter">@ResourceTextHelper.L("Next", "Next")</a>
+                            </li>
+                        </ul>
+                    </nav>
+                }
+
+                <p class="text-center text-muted small mb-0">
+                    @string.Format(ResourceTextHelper.L("RecordsPageOf", "{0} records, page {1} of {2}"), pager.TotalCount, pager.Page, pager.TotalPages)
+                </p>
+            }
+            else
+            {
+                <div class="alert alert-info mb-0 mt-4">
+                    <strong><i class="mdi mdi-information-outline me-1"></i>@ResourceTextHelper.L("NoAuditLogsFound", "No Audit Logs Found")</strong><br />
+                    @ResourceTextHelper.L("NoAuditLogsMatch", "No account activities match your search criteria.")
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@functions {
+    // Tone, icon and text for each audit action. The action names come from AuditActions,
+    // so a typo here is a compile error instead of a silently wrong badge.
+    (string Tone, string Icon, string Text) GetActionBadge(string action) => action switch
+    {
+        AuditActions.SuccessfulLogin => ("success", "mdi-login", 
+        ResourceTextHelper.L("AuditLogin", "Login")),
+        AuditActions.FailedLoginInvalidPassword => ("warning", "mdi-alert-circle-outline", 
+        ResourceTextHelper.L("AuditBadPassword", "Bad Password")),
+        AuditActions.FailedLoginLockedOut => ("danger", "mdi-lock", 
+        ResourceTextHelper.L("AuditLoginWhileLocked", "Login While Locked")),
+        AuditActions.FailedLoginDeactivated => ("neutral", "mdi-account-off", 
+        ResourceTextHelper.L("AuditLoginWhileDeactivated", "Login While Deactivated")),
+        AuditActions.Deactivated => ("danger", "mdi-account-off",
+        ResourceTextHelper.L("AuditDeactivated", "Account Deactivated")),
+        AuditActions.Reactivated => ("success", "mdi-account-check",
+        ResourceTextHelper.L("AuditReactivated", "Reactivated")),
+        AuditActions.ReactivationCodeSent => ("info", "mdi-email-outline", 
+        ResourceTextHelper.L("AuditReactivationCodeSent", "Reactivation Code Sent")),
+        AuditActions.FailedReactivationCode => ("warning", "mdi-alert-circle-outline", 
+        ResourceTextHelper.L("AuditBadReactivationCode", "Bad Reactivation Code")),
+        AuditActions.PasswordChanged => ("info", "mdi-key-variant",
+        ResourceTextHelper.L("AuditPasswordChanged", "Password Changed")),
+        AuditActions.PasswordChangeFailed => ("warning", "mdi-alert-circle-outline",
+        ResourceTextHelper.L("AuditPasswordChangeFailed", "Password Change Failed")),
+        AuditActions.PasswordReset => ("info", "mdi-key-change", 
+        ResourceTextHelper.L("AuditPasswordReset", "Password Reset")),
+        AuditActions.LockedByAdmin => ("danger", "mdi-lock",
+        ResourceTextHelper.L("AuditAdminLock", "Admin Lock")),
+        AuditActions.UnlockedByAdmin => ("warning", "mdi-lock-open-variant",
+        ResourceTextHelper.L("AuditAdminUnlock", "Admin Unlock")),
+        AuditActions.Registered => ("success", "mdi-account-plus", 
+        ResourceTextHelper.L("AuditRegistered", "Registered")),
+        AuditActions.CreatedByAdmin => ("primary", "mdi-account-plus",
+        ResourceTextHelper.L("AuditAccountCreated", "Account Created")),
+        AuditActions.RoleChanged => ("primary", "mdi-swap-horizontal", 
+        ResourceTextHelper.L("AuditRoleChanged", "Role Changed")),
+        _ => ("neutral", "mdi-information-outline", action)
+    };
+}
+
+
+
+
+

@@ -21,7 +21,7 @@ namespace Business.Services
     {
         private readonly IUnitOfWork _unitOfWork;
         public UserRceiverService(IGenericRepository<TbUserReceiver> repository, IMapper mapper,
-            IUserService userService, IUnitOfWork unitOfWork) : base(unitOfWork,mapper,userService)
+            ICurrentUser currentUser, IUnitOfWork unitOfWork) : base(unitOfWork,mapper,currentUser)
         {
             _unitOfWork = unitOfWork;
         }

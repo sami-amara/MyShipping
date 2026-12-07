@@ -19,14 +19,12 @@ namespace Business.Services
             _repository = repository;
         }
 
-        public async Task<RefreshTokenDto> GetByToken(string token)
+        public async Task<RefreshTokenDto?> GetByToken(string token)
         {
             var refreshToken = await Task.Run(() => _repository.GetFirstOrDefault(r => r.Token == token));
-            if (refreshToken == null)
-            {
-                throw new Exception("Invalid refresh token");
-            }
-            return _mapper.Map<TbRefreshToken, RefreshTokenDto>(refreshToken);
+            return refreshToken == null
+                ? null
+                : _mapper.Map<TbRefreshToken, RefreshTokenDto>(refreshToken);
         }
     }
 }

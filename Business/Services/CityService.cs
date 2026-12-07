@@ -22,7 +22,7 @@ namespace Business.Services
         IViewRepository<VwCities> _Vwcities;
         IMapper _mapper;
         public CityService(IGenericRepository<TbCity> repo, IMapper mapper,
-            IUserService userService, IViewRepository<VwCities> vwcities) : base(repo, mapper, userService)
+            ICurrentUser currentUser, IViewRepository<VwCities> vwcities) : base(repo, mapper, currentUser)
         {
             _Vwcities = vwcities;
             _mapper = mapper;

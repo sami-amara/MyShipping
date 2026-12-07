@@ -1,6 +1,6 @@
 ﻿using DataAccessLayer.UserModels;
 using Microsoft.AspNetCore.Identity;
-using UI.Constants;
+using Business.Constants;
 
 namespace UI.Services
 {

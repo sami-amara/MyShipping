@@ -18,6 +18,8 @@
     <link rel="stylesheet" href="~/Admin/assets/css/shipment-search.css" />
 
     <link rel="stylesheet" href="~/Admin/assets/css/shipments.css" asp-append-version="true" />
+
+    <link rel="stylesheet" href="~/Admin/assets/css/status-badges.css" asp-append-version="true" />
     <!-- End layout styles -->
     <link rel="shortcut icon" href="~/Admin/assets/images/favicon.png" />
 
@@ -91,15 +93,17 @@
                                     </a>
                                 </li>
                                 <li class="nav-item">
-                                    <a class="nav-link" href="@Url.Action("DeactivatedUsers", "Users", new { area = "admin" })">
+                                    <a class="nav-link" href="/admin/DeactivatedAccounts">
                                         <i class="mdi mdi-account-off-outline me-2"></i>@Labels.DeactivatedAccounts
                                     </a>
                                 </li>
+                        
                                 <li class="nav-item">
-                                    <a class="nav-link" href="@Url.Action("AuditLogs", "Users", new { area = "admin" })">
+                                    <a class="nav-link" href="/admin/AuditLogs">
                                         <i class="mdi mdi-clipboard-text-outline me-2"></i>@Labels.AuditLogs
                                     </a>
                                 </li>
+                       
                             </ul>
                         </div>
                     </li>

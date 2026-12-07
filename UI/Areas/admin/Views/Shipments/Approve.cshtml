@@ -2,7 +2,7 @@
 
 @using Business.DTOS
 @model Business.DTOS.ShippmentDto
-@using UI.Constants
+@using Business.Constants
 
 
 @{
@@ -524,7 +524,7 @@
     defaultSenderCityId      = (Model?.UserSender?.CityId != null && Model.UserSender.CityId != Guid.Empty) ? Model.UserSender.CityId.ToString() : "",
     defaultReceiverCountryId = (Model?.UserReceiver?.CountryId != null && Model.UserReceiver.CountryId != Guid.Empty) ? Model.UserReceiver.CountryId.ToString() : "",
     defaultReceiverCityId    = (Model?.UserReceiver?.CityId != null && Model.UserReceiver.CityId != Guid.Empty) ? Model.UserReceiver.CityId.ToString() : "",
-    defaultShippingTypeId    = Model?.ShippingTypeId?.ToString() ?? "",
+    defaultShippingTypeId    = Model?.ShippingTypeId.ToString() ?? "",
     defaultShippingPackageId = Model?.ShipingPackgingId?.ToString() ?? ""
 }))</textarea>
 
@@ -567,7 +567,7 @@
     @*   Using Generic ChangeStatus endpoint
 
     @* Using Approval endpoint  *@
-   @*  <script src="~/Modules/Approve.js"></script> *@
+    <script src="~/Modules/Approve.js"></script>
 
 }
 

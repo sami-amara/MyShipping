@@ -1,4 +1,4 @@
-﻿namespace UI.Models
+﻿namespace Business.DTOS
 {
     public class DeactivatedUserDto
     {

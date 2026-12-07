@@ -24,13 +24,13 @@ namespace Business.Contracts
         Task<RefreshTokenDto> RotateRefreshTokenAsync(string userId, string incomingRefreshToken, string createdBy = null, int daysValid = 7);
 
         // Helper: find user id by refresh token (used by controller)
-        Task<string> GetUserIdByTokenAsync(string refreshToken);
+        //Task<string> GetUserIdByTokenAsync(string refreshToken);
 
 
 
         // ✅ ADD THESE:
-        Task<List<RefreshTokenDto>> GetAllUserTokensAsync(string userId);
-        Task UpdateTokenAsync(RefreshTokenDto tokenDto);
+       //Task<List<RefreshTokenDto>> GetAllUserTokensAsync(string userId);
+        //Task UpdateTokenAsync(RefreshTokenDto tokenDto);
         Task RevokeAllUserTokensAsync(string userId, string reason = "Security alert");
         Task<RefreshTokenDto> RotateRefreshTokenWithTrackingAsync(string userId, string incomingRefreshToken, int daysValid = 7);
 

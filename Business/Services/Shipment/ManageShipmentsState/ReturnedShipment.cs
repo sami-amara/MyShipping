@@ -1,14 +1,9 @@
 using Business.Contracts;
 using Business.Contracts.Shipment;
 using Business.DTOS;
+using Business.Rules;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
-
-
-
 
 namespace Business.Services.Shipment.ManageShipmentsState
 {
@@ -17,18 +12,18 @@ namespace Business.Services.Shipment.ManageShipmentsState
         private readonly IShipmentCommand _shipment;
         private readonly IShipmentsStatus _status;
         private readonly IShipmentQuery _shipmentQuery;
-        private readonly IUserService _userService;
+        private readonly ICurrentUser _currentUser;
 
         public ReturnedShipment(
             IShipmentCommand shipment,
             IShipmentsStatus status,
             IShipmentQuery shipmentQuery,
-            IUserService userService)
+            ICurrentUser currentUser)
         {
             _shipment = shipment;
             _status = status;
             _shipmentQuery = shipmentQuery;
-            _userService = userService;
+            _currentUser = currentUser;
         }
 
         public ShipmentStatusEnum TargetState => ShipmentStatusEnum.Returned;
@@ -43,24 +38,26 @@ namespace Business.Services.Shipment.ManageShipmentsState
             if (currentShipment == null)
                 throw new InvalidOperationException("Shipment not found.");
 
-            // 2. Business Rule: Can ONLY return shipments that were physically out (Shipped or Delivered)
-            if (currentShipment.CurrentState != (int)ShipmentStatusEnum.Shipped &&
-                currentShipment.CurrentState != (int)ShipmentStatusEnum.Delivered)
-            {
-                throw new InvalidOperationException("Only shipped or delivered shipments can be marked as returned.");
-            }
+            // 2. Business rule: only shipments that were physically out (Shipped or Delivered)
+            var ruleError = ShipmentPaymentRules.ValidateCanReturn(currentShipment.CurrentState);
+            if (ruleError != null)
+                throw new InvalidOperationException(ruleError);
 
             // 3. Record audit fields (ReturnedBy, ReturnedAt, ReturnReason)
-            var userId = _userService.GetLoggedInUser();
+            var userId = _currentUser.GetLoggedInUser();
             var reason = shipment.ReturnReason ?? "Package returned to warehouse";
             await _shipment.Returned(shipment.Id, userId, reason);
 
-            // 4. Update status & history
-            await _shipment.ChangeStatusAsync(shipment.Id, (int)TargetState);
+            // 4. Status history
             await _status.Add(shipment.Id, TargetState);
         }
     }
 }
+
+
+
+
+
 
 
 

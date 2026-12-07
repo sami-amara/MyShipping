@@ -24,6 +24,8 @@ namespace DataAccessLayer.Contracts
 
         Task<List<T>> GetList(Expression<Func<T, bool>> filter);
 
+        Task<bool> Exists(Expression<Func<T, bool>> filter);
+
         Task<List<TResult>> GetList<TResult>(
           Expression<Func<T, bool>>? filter = null,
           Expression<Func<T, TResult>>? selector = null,

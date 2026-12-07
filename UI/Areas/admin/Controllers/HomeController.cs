@@ -1,7 +1,7 @@
 ﻿using Business.Contracts.Dashboard;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using UI.Constants;
+using Business.Constants;
 using UI.Services;
 
 namespace UI.Areas.admin.Controllers

@@ -19,7 +19,8 @@ namespace Business.Services
 {
     public class ShipingPackgingService : BaseService<TbShipingPackging, ShipingPackgingDto>, IShippingPackage
     {
-        public ShipingPackgingService(IGenericRepository<TbShipingPackging> repository, IMapper mapper, IUserService userService) : base(repository, mapper, userService)
+        public ShipingPackgingService(IGenericRepository<TbShipingPackging> repository, IMapper mapper, ICurrentUser currentUser) 
+            : base(repository, mapper, currentUser)
         {
 
         }

@@ -4,9 +4,9 @@ using Business.Contracts.Dashboard;
 using Business.Contracts.Logging;
 using Business.Contracts.Payments;
 using Business.Contracts.Shipment;
-using Business.Services.Logging;
 using Business.Mapping;
 using Business.Services;
+using Business.Services.Logging;
 using Business.Services.Shipment;
 using Business.Services.Shipment.ManageShipmentsState;
 using DataAccessLayer.Contracts;
@@ -26,6 +26,7 @@ using Serilog.Events;
 using Serilog.Sinks.MSSqlServer;
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 
 namespace UI.Services
@@ -193,24 +194,19 @@ namespace UI.Services
                               string.Join(", ", claims ?? new List<string>()));
                         return Task.CompletedTask;
                     },
-                    OnValidatePrincipal = context =>
+                 
+                    OnValidatePrincipal = async context =>
                     {
                         var logger = context.HttpContext.RequestServices
-                            .GetService<ILoggerFactory>()
-                            ?.CreateLogger("CookieAuth");
+                            .GetService<ILoggerFactory>()?.CreateLogger("CookieAuth");
 
-                        var hasToken = context.Principal?.FindFirst("AccessToken") != null;
-                        if (!hasToken)
+                        if (context.Principal?.FindFirst("AccessToken") == null)
                         {
-                            logger?.LogDebug(
-                                "⚠️ ValidatePrincipal: User={Name} missing AccessToken",
-                                context.Principal?.Identity?.Name);
-
-                       
+                            logger?.LogDebug("⚠️ ValidatePrincipal: User={Name} missing AccessToken", context.Principal?.Identity?.Name);
                         }
-                      
 
-                        return Task.CompletedTask;
+                        // Re-enable Identity's check: rejects the cookie when the security stamp has changed
+                        await SecurityStampValidator.ValidatePrincipalAsync(context);
                     },
                     OnRedirectToLogin = ctx =>
                     {
@@ -255,10 +251,31 @@ namespace UI.Services
                 };
             });
 
+
+            builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+            {
+                // How often the cookie is checked against the database. Identity's default is 30 minutes.
+                // 1 minute means demotions and locks apply within a minute. Use TimeSpan.Zero to test.
+                options.ValidationInterval = TimeSpan.FromMinutes(builder.Configuration.GetValue("Security:SecurityStampValidationMinutes", 1));
+
+                // The validator rebuilds the principal; keep your custom AccessToken claim
+                options.OnRefreshingPrincipal = context =>
+                {
+                    var token = context.CurrentPrincipal?.FindFirst("AccessToken");
+                    if (token != null && context.NewPrincipal?.Identity is ClaimsIdentity identity)
+                    {
+                        identity.AddClaim(new Claim(token.Type, token.Value));
+                    }
+                    return Task.CompletedTask;
+                };
+            });
+
+
+
             // ═══════════════════════════════════════════════════════════════
             // Rate Limiting
             // ═══════════════════════════════════════════════════════════════
-           
+
 
             ////// UI\Program.cs (or UI\Services\RegisterServicesHelper.cs)
 
@@ -442,6 +459,7 @@ namespace UI.Services
             builder.Services.AddScoped<IShippingPackage, ShipingPackgingService>();
             builder.Services.AddScoped<IRefreshTokenRetriver, RefreshTokenRetriverService>();
             builder.Services.AddScoped<ICarrier, CarrierService>();
+            builder.Services.AddScoped<IUserDirectory, UserDirectoryService>();
             //builder.Services.AddScoped<ISecurityEventLogger, SecurityEventLogger>();
             // Line 458-459: Update these registrations:
             builder.Services.AddScoped<ISecurityEventLogger>(sp =>
@@ -478,7 +496,7 @@ namespace UI.Services
 
             builder.Services.AddScoped<AccountAuditService>();
             builder.Services.AddScoped<SecurityAuditService>();
-
+            builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
             builder.Services.AddScoped<AccountHelper>();  // ✅ NEW: Add AccountHelper
             builder.Services.AddScoped<IShipmentStateHandlerFactory, ShipmentStateHandlerFactory>();
             builder.Services.AddScoped<ApproveShipment>();

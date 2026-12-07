@@ -1,16 +1,15 @@
-﻿using Business.DTOS;
+﻿using Business.Constants;
+using Business.DTOS;
 using DataAccessLayer.DbContext;
 using DataAccessLayer.Model;
 using DataAccessLayer.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using UI.Models;
 
-namespace UI.Services
+
+
+
+namespace Business.Services
 {
     /// <summary>
     /// Service for logging and querying account audit events.
@@ -92,10 +91,11 @@ namespace UI.Services
         /// <summary>
         /// Gets all deactivated users (for admin dashboard).
         /// </summary>
-      
+
         public async Task<IEnumerable<AccountAuditLog>> GetDeactivationLogsAsync(int limit = 100)
         {
-            return await GetAuditLogsByActionAsync("Deactivated", limit);
+            //return await GetAuditLogsByActionAsync("Deactivated", limit);
+            return await GetAuditLogsByActionAsync(AuditActions.Deactivated, limit);
         }
 
         /// <summary>
@@ -103,7 +103,8 @@ namespace UI.Services
         /// </summary>
         public async Task<IEnumerable<AccountAuditLog>> GetReactivationLogsAsync(int limit = 100)
         {
-            return await GetAuditLogsByActionAsync("Reactivated", limit);
+            //return await GetAuditLogsByActionAsync("Reactivated", limit);
+            return await GetAuditLogsByActionAsync(AuditActions.Reactivated, limit);
         }
 
         /// <summary>
@@ -111,7 +112,8 @@ namespace UI.Services
         /// </summary>
         public async Task<IEnumerable<AccountAuditLog>> GetFailedLoginLogsAsync(int limit = 100)
         {
-            return await GetAuditLogsByActionAsync("FailedLoginAttempt_InvalidPassword", limit);
+           // return await GetAuditLogsByActionAsync("FailedLoginAttempt_InvalidPassword", limit);
+            return await GetAuditLogsByActionAsync(AuditActions.FailedLoginInvalidPassword, limit);
         }
 
         /// <summary>
@@ -119,7 +121,8 @@ namespace UI.Services
         /// </summary>
         public async Task<IEnumerable<AccountAuditLog>> GetAccountLockoutLogsAsync(int limit = 100)
         {
-            return await GetAuditLogsByActionAsync("FailedLoginAttempt_LockedOut", limit);
+            //return await GetAuditLogsByActionAsync("FailedLoginAttempt_LockedOut", limit);
+            return await GetAuditLogsByActionAsync(AuditActions.FailedLoginLockedOut, limit);
         }
 
         /// <summary>
@@ -127,7 +130,8 @@ namespace UI.Services
         /// </summary>
         public async Task<IEnumerable<AccountAuditLog>> GetPasswordChangeLogsAsync(int limit = 100)
         {
-            return await GetAuditLogsByActionAsync("PasswordChanged", limit);
+            //return await GetAuditLogsByActionAsync("PasswordChanged", limit);
+            return await GetAuditLogsByActionAsync(AuditActions.PasswordChanged, limit);
         }
 
         /// <summary>
@@ -148,15 +152,7 @@ namespace UI.Services
         /// <summary>
         /// Gets all deactivated users (for admin dashboard).
         /// </summary>
-        //public async Task<IEnumerable<AccountAuditLog>> GetDeactivatedUsersAsync(int limit = 100)
-        //{
-        //    return await _context.AccountAuditLogs
-        //        .Where(a => a.Action == "Deactivated")
-        //        .OrderByDescending(a => a.Timestamp)
-        //        .Distinct()
-        //        .Take(limit)
-        //        .ToListAsync();
-        //}
+
         public async Task<List<DeactivatedUserDto>> GetDeactivatedUsersAsync(int limit = 100)
         {
             return await _context.Users
@@ -171,8 +167,8 @@ namespace UI.Services
                     FirstName = u.FirstName ?? "",
                     LastName = u.LastName ?? "",
                     DeactivatedAt = u.DeactivatedAt,
-                    
-                
+
+
                 })
                 .ToListAsync();
         }
@@ -268,11 +264,16 @@ namespace UI.Services
             return new AccountAuditStats
             {
                 TotalEvents = recentAudits.Count,
-                Deactivations = recentAudits.Count(a => a.Action == "Deactivated"),
-                Reactivations = recentAudits.Count(a => a.Action == "Reactivated"),
-                FailedLogins = recentAudits.Count(a => a.Action.Contains("FailedLoginAttempt")),
-                PasswordChanges = recentAudits.Count(a => a.Action == "PasswordChanged"),
-                AccountLockouts = recentAudits.Count(a => a.Action.Contains("LockedOut")),
+               // Deactivations = recentAudits.Count(a => a.Action == "Deactivated"),
+                Deactivations = recentAudits.Count(a => a.Action == AuditActions.Deactivated),
+                //Reactivations = recentAudits.Count(a => a.Action == "Reactivated"),
+                Reactivations = recentAudits.Count(a => a.Action == AuditActions.Reactivated),
+                //FailedLogins = recentAudits.Count(a => a.Action.Contains("FailedLoginAttempt")),
+                FailedLogins = recentAudits.Count(a => a.Action.Contains(AuditActions.FailedLoginInvalidPassword)),
+               // PasswordChanges = recentAudits.Count(a => a.Action == "PasswordChanged"),
+                PasswordChanges = recentAudits.Count(a => a.Action == AuditActions.PasswordChanged),
+                //AccountLockouts = recentAudits.Count(a => a.Action.Contains("LockedOut")),
+                AccountLockouts = recentAudits.Count(a => a.Action.Contains(AuditActions.LockedByAdmin)),
                 UniqueUsersAffected = recentAudits.Select(a => a.UserId).Distinct().Count()
             };
         }

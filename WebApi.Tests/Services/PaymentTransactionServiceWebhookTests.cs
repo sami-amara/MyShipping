@@ -111,7 +111,8 @@ public class PaymentTransactionServiceWebhookTests
         out List<TbPaymentWebhookEvent> webhookEvents,
         out Mock<IGenericRepository<TbPaymentTransaction>> transactionRepoMock,
         out Mock<IGenericRepository<TbPaymentWebhookEvent>> webhookRepoMock,
-        out Mock<IUserService> userServiceMock)
+        out Mock<ICurrentUser> currentUserMock)
+        //out Mock<IUserService> userServiceMock)
     {
         transactions = new List<TbPaymentTransaction>();
         webhookEvents = new List<TbPaymentWebhookEvent>();
@@ -123,12 +124,13 @@ public class PaymentTransactionServiceWebhookTests
         var shipmentRepoMock = new Mock<IGenericRepository<TbShippment>>();
         webhookRepoMock = new Mock<IGenericRepository<TbPaymentWebhookEvent>>();
         var mapperMock = new Mock<IMapper>();
-        userServiceMock = new Mock<IUserService>();
+        //userServiceMock = new Mock<IUserService>();
+        currentUserMock = new Mock<ICurrentUser>();
         var paymentGatewayFactoryMock = new Mock<IPaymentGatewayFactory>();
 
         var testUserId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-        userServiceMock.Setup(x => x.GetLoggedInUser()).Returns(testUserId);
-
+        //userServiceMock.Setup(x => x.GetLoggedInUser()).Returns(testUserId);
+        currentUserMock.Setup(x => x.GetLoggedInUser()).Returns(testUserId);
         transactionRepoMock
             .Setup(x => x.GetList(
                 It.IsAny<Expression<Func<TbPaymentTransaction, bool>>>(),
@@ -202,7 +204,8 @@ public class PaymentTransactionServiceWebhookTests
             shipmentRepoMock.Object,
             webhookRepoMock.Object,
             mapperMock.Object,
-            userServiceMock.Object,
+            //userServiceMock.Object,
+            currentUserMock.Object,
             paymentGatewayFactoryMock.Object);
     }
 }

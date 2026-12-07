@@ -1,0 +1,69 @@
+﻿.badge-soft {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    padding: .2rem .55rem;
+    border-radius: 999px;
+    font-size: .72rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.badge-soft-success {
+    background: #e3f6ef;
+    color: #0f7a55;
+}
+
+.badge-soft-danger {
+    background: #fdeaea;
+    color: #b4232a;
+}
+
+.badge-soft-warning {
+    background: #fff4d6;
+    color: #8a5a00;
+}
+
+.badge-soft-primary {
+    background: #f0e6ff;
+    color: #6f2dbd;
+}
+
+.badge-soft-info {
+    background: #e6f1fb;
+    color: #1a5f9e;
+}
+
+.badge-soft-neutral {
+    background: #eceff3;
+    color: #4b5563;
+}
+
+.severity {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    font-size: .8rem;
+    color: #4b5563;
+}
+
+    .severity::before {
+        content: "";
+        width: .5rem;
+        height: .5rem;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+.severity-warning {
+    color: #8a5a00;
+}
+
+.severity-critical {
+    color: #b4232a;
+}
+
+.severity-info {
+    color: #6b7280;
+}

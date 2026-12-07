@@ -35,7 +35,7 @@ namespace WebApi.Services
             var expirationMinutes = _configuration.GetValue<int>("JwtSettings:AccessTokenExpirationMinutes");
             if (expirationMinutes == 0)
             {
-                expirationMinutes = 3; // Default
+                expirationMinutes = 15; // Default
             }
 
             var token = new JwtSecurityToken(

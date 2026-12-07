@@ -20,14 +20,13 @@ namespace WebApi
 
             var builder = WebApplication.CreateBuilder(args);
 
-            // Register application services (DbContext, Identity, Auth, CORS, SignalR, AutoMapper, etc.)
+       
             RegisterServicesHelper.RegisterServices(builder);
 
-            // Add controllers and API explorer (Swagger already configured in RegisterServciesHelper)
+         
             builder.Services.AddControllers();
             builder.Services.AddEndpointsApiExplorer();
-            //builder.Services.AddSwaggerGen();
-            //builder.Services.AddHttpClient();
+           
 
             var app = builder.Build();
 
@@ -112,13 +111,8 @@ namespace WebApi
                 app.UseHsts();
             }
 
-
-            // 5. ? CORS (MUST BE AFTER UseRouting, BEFORE UseAuthentication)
-            //app.UseCors("AllowFrontend");
-            // 2. HTTPS redirection
             app.UseHttpsRedirection();
 
-            // 3. Static files
             app.UseStaticFiles();
 
             var apiLocalizationOptions = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<RequestLocalizationOptions>>().Value;

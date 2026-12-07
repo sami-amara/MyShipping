@@ -1,6 +1,5 @@
 ﻿@using Business.DTOS
-@using Business.Services.Shipment
-@using UI.Constants
+@using Business.Rules
 @model UI.Models.ShipmentsIndexViewModel
 
 @{
@@ -85,11 +84,12 @@
                             <a class="btn btn-sm btn-outline-primary me-1" title="Details" href="@Url.Action("Show", "Shipments", new { id = shipment?.Id })" aria-label="Details">
                                 <i class="fa fa-eye" aria-hidden="true"></i>
                             </a>
-
+                      
                             @{
                                 var stateVal = shipment?.CurrentState ?? 0;
                                 var hideEdit = Enum.IsDefined(typeof(ShipmentStatusEnum), stateVal) && stateVal > (int)ShipmentStatusEnum.ReadyForShipping;
                             }
+                            
                             @if (!hideEdit)
                             {
                                 <a class="btn btn-sm btn-outline-secondary me-1" title="Edit" href="@Url.Action("Edit", "Shipments", new { id = shipment?.Id })" aria-label="Edit">
@@ -99,6 +99,7 @@
                             @* ✅ Only show delete button for Created status *@
                                 @if ((shipment?.CurrentState ?? 0) == (int)ShipmentStatusEnum.Created || 
                                 (shipment?.CurrentState ?? 0) == (int)ShipmentStatusEnum.Updated)
+                            @if (User.IsInRole(RoleNames.Admin) && ShipmentPaymentRules.ValidateCanDelete(shipment?.IsPaid ?? false, shipment?.CurrentState ?? 0) == null)
                             {
                                 <button type="button" class="btn btn-sm btn-outline-danger btn-delete" data-id="@shipment?.Id" title="Delete" aria-label="Delete">
                                     <i class="far fa-trash-alt" aria-hidden="true"></i>

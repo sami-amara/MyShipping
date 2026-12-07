@@ -166,13 +166,7 @@
                         }
                     );
 
-                    /*
-                    // Previous/alternate call (modern signature) kept commented for reference:
-                    // ShipmentService.approveShipment(shipmentId, {
-                    //     button: this,
-                    //     redirectUrl: '/admin/Shipments/List?approved=1&approvedId=' + encodeURIComponent(shipmentId)
-                    // });
-                    */
+               
                 } else {
                     console.error('ShipmentService.approveShipment not available');
                     if (window.showAlert && typeof showAlert.Error === 'function') {

@@ -1,9 +1,11 @@
 using AutoMapper;
+using Business.Constants;
 using Business.Contracts;
 using Business.Contracts.Logging;
 using Business.Contracts.Payments;
 using Business.Contracts.Shipment;
 using Business.DTOS;
+using Business.Rules;
 using Business.Services.Shipment.ManageShipmentsState;
 using DataAccessLayer.Contracts;
 using Domains;
@@ -21,7 +23,8 @@ namespace Business.Services.Shipment
     {
 
 
-        IUserService _userService;
+        //IUserService _userService;
+        ICurrentUser _currentUser;
         IUserReceiver _userReceiver;
         IUserSender _userSender;
         ITrackingNumberCreator _trackingNumberCreator;
@@ -36,20 +39,20 @@ namespace Business.Services.Shipment
         private readonly ILogger<ShipmentCommandService> _logger;
 
         public ShipmentCommandService(IGenericRepository<TbShippment> repo, IMapper mapper,
-                                 IUserService userService, IUserSender userSender,
+                                 ICurrentUser currentUser,
+                                 IUserSender userSender,
                                  IUserReceiver userReceiver,
                                  ITrackingNumberCreator trackingNumberCreator,
-                                 IRateCalculator rateCalculator, IShipmentsStatus shippmentStatus,
+                                 IRateCalculator rateCalculator, 
+                                 IShipmentsStatus shippmentStatus,
                                  ISecurityEventLogger securityLogger,
                                  IUnitOfWork unitOfWork,
-                             
-
-                                 ILogger<ShipmentCommandService> logger) : base(unitOfWork, mapper, userService)
+                                 ILogger<ShipmentCommandService> logger) : base(unitOfWork, mapper, currentUser)
         {
             _mapper = mapper;
             _unitOfWork = unitOfWork;
             _repo = repo;
-            _userService = userService;
+           _currentUser = currentUser;
             _userReceiver = userReceiver;
             _userSender = userSender;
             _trackingNumberCreator = trackingNumberCreator;
@@ -113,7 +116,7 @@ namespace Business.Services.Shipment
             if (shippment == null)
                 throw new ArgumentNullException(nameof(shippment));
 
-            var userId = _userService.GetLoggedInUser();
+            var userId = _currentUser.GetLoggedInUser();
 
             try
             {
@@ -175,66 +178,102 @@ namespace Business.Services.Shipment
                 throw new Exception("Error while creating shipment", ex);
             }
         }
-
         public async Task Edit(ShippmentDto shippment)
         {
+            
+
             if (shippment == null || shippment.Id == Guid.Empty)
                 throw new ArgumentException("Valid shipment is required for edit.", nameof(shippment));
 
-            var userId = _userService.GetLoggedInUser();
+            var userId = _currentUser.GetLoggedInUser();
+
+            // 1. Load the TRUSTED version from the database.
+            var existingShipment = await _repo.GetById(shippment.Id);
+            if (existingShipment == null)
+                throw new InvalidOperationException($"Shipment with ID '{shippment.Id}' was not found.");
+
+            // 2. Ownership: only the creator or an Admin may edit. It lives here, in the service, so every
+            //    caller (API, UI, anything added later) gets the same protection. It runs BEFORE the state
+            //    rule so a stranger learns nothing about the shipment (paid or not, approved or not).
+            if (existingShipment.CreatedBy != userId && !_currentUser.IsInRole(RoleNames.Admin))
+            {
+                _securityLogger.LogAccessDenied(
+                    userId.ToString(), null,
+                    $"Edit shipment {existingShipment.Id}",
+                    "NotOwner", "Owner or Admin");
+                throw new UnauthorizedAccessException("You are not allowed to edit this shipment");
+            }
+
+            // 3. Business rule: unpaid and still Created/Updated.
+            var ruleError = ShipmentPaymentRules.ValidateCanEdit(existingShipment.IsPaid, existingShipment.CurrentState);
+            if (ruleError != null)
+            {
+                _securityLogger.LogBusinessRuleRejected(
+                    SecurityEventTypes.ShipmentEditRejected,
+                    userId.ToString(),
+                    null,
+                    shippment.Id,
+                    ruleError,
+                    "Shipment update");
+                throw new InvalidOperationException(ruleError);
+            }
+
+
 
             try
             {
                 await _unitOfWork.BeginTransactionAsync();
 
-                // 1. Recalculate rate
-                shippment.ShippingRate = _rateCalculator.CalculateRate(shippment);
+                // 2. Recalculate the price on the server from the submitted dimensions.
+                var newRate = _rateCalculator.CalculateRate(shippment);
 
-                // 2. Preserve database payment fields so edits never erase paid state
-                var existingShipment = await _repo.GetById(shippment.Id);
-                if (existingShipment == null)
-                    throw new InvalidOperationException($"Shipment with ID '{shippment.Id}' was not found.");
-
-                shippment.IsPaid = existingShipment.IsPaid;
-                shippment.PaymentMethodId = existingShipment.PaymentMethodId;
-                shippment.CurrentState = (int)ShipmentStatusEnum.Updated;
-
-                // 3. Update Sender & Receiver
+                // 3. Update sender and receiver using the ids stored in the DATABASE, never the client's ids.
+                //    This stops a user from overwriting someone else's saved address (IDOR).
                 if (shippment.UserSender != null)
                 {
-                    shippment.UserSender.Id = shippment.SenderId;
+                    shippment.UserSender.Id = existingShipment.SenderId;
+                    shippment.UserSender.UserId = existingShipment.CreatedBy; // owner stays the owner
                     await _userSender.UpdateAsync(shippment.UserSender);
                 }
+               
 
+          
                 if (shippment.UserReceiver != null)
                 {
-                    shippment.UserReceiver.Id = shippment.ReceiverId;
+                    shippment.UserReceiver.Id = existingShipment.ReceiverId;
                     await _userReceiver.UpdateAsync(shippment.UserReceiver);
                 }
 
-                // 4. Update shipment entity
-                await this.UpdateAsync(shippment);
-
-                await _repo.UpdateFields(shippment.Id, a =>
+                // 4. Copy ONLY the editable fields (an allow-list). Everything else
+                //    (tracking number, carrier, IsPaid, approval/audit columns) cannot be changed from here.
+                await _repo.UpdateFields(existingShipment.Id, s =>
                 {
-                    a.CurrentState = (int)ShipmentStatusEnum.Updated;
+                    s.ShippingDate = shippment.ShippingDate;
+                    s.ShippingTypeId = shippment.ShippingTypeId;
+                    s.ShipingPackgingId = shippment.ShipingPackgingId;
+                    s.Width = shippment.Width;
+                    s.Height = shippment.Height;
+                    s.Weight = shippment.Weight;
+                    s.Length = shippment.Length;
+                    s.PackageValue = shippment.PackageValue;
+                    s.ShippingRate = newRate;
+                    s.CurrentState = (int)ShipmentStatusEnum.Updated;
+                    s.UpdatedBy = userId;
+                    s.UpdatedDate = DateTime.UtcNow;
                 });
 
-                // 5. Add status history entry
-                await _shippmentStatus.Add(shippment.Id, ShipmentStatusEnum.Updated);
+                // 5. Status history
+                await _shippmentStatus.Add(existingShipment.Id, ShipmentStatusEnum.Updated);
 
                 await _unitOfWork.CommitAsync();
 
-                // 6. ✅ Centralized Security & Audit Event
                 await _securityLogger.LogShipmentStatusChanged(
-                    shipmentId: shippment.Id,
+                    shipmentId: existingShipment.Id,
                     status: "Updated",
                     userId: userId.ToString(),
                     trackingNumber: existingShipment.TrackingNumber?.ToString(),
                     reason: "Shipment details edited/updated",
                     severity: "Information");
-
-                //_logger.LogInformation("Shipment {ShipmentId} edited by {UserId}", shippment.Id, userId);
             }
             catch (Exception ex)
             {
@@ -243,6 +282,8 @@ namespace Business.Services.Shipment
                 throw new Exception("Error while editing shipment", ex);
             }
         }
+      
+
         // ══════════════════════════════════════════════════════════════════════
         // 📦 CLEAN, CONCISE STATUS COMMANDS
         // ══════════════════════════════════════════════════════════════════════
@@ -302,390 +343,62 @@ namespace Business.Services.Shipment
                 s.RefundedAt = DateTime.UtcNow;
                 s.RefundReason = reason;
             }, reason: reason, severity: "Warning");
-        public Task Delete(Guid id, Guid userId) =>
-            ExecuteTransitionAsync(id, userId, "Deleted", s =>
+   
+        public async Task Delete(Guid id, Guid userId)
+        {
+            if (id == Guid.Empty)
+                throw new ArgumentException("Shipment ID is required", nameof(id));
+
+            var shipment = await _repo.GetById(id);
+            if (shipment == null)
+                throw new InvalidOperationException($"Shipment with ID '{id}' was not found.");
+
+            // 1. Ownership: the creator or an Admin. Checked first so a stranger learns nothing else.
+            if (shipment.CreatedBy != userId && !_currentUser.IsInRole(RoleNames.Admin))
+            {
+                _securityLogger.LogAccessDenied(
+                    userId.ToString(), null,
+                    $"Delete shipment {id}",
+                    "NotOwner", "Owner or Admin");
+                throw new UnauthorizedAccessException("You are not allowed to delete this shipment");
+            }
+
+            // 2. Business rule: unpaid and still Created.
+            var ruleError = ShipmentPaymentRules.ValidateCanDelete(shipment.IsPaid, shipment.CurrentState);
+            if (ruleError != null)
+            {
+                _securityLogger.LogBusinessRuleRejected(
+                    SecurityEventTypes.ShipmentDeleteRejected,
+                    userId.ToString(), null, id, ruleError, "Shipment delete");
+                throw new InvalidOperationException(ruleError);
+            }
+
+            await ExecuteTransitionAsync(id, userId, "Deleted", s =>
             {
                 s.CurrentState = (int)ShipmentStatusEnum.Deleted;
                 s.IsDeleted = true;
                 s.DeletedBy = userId;
-            }, reason: "Shipment soft-deleted by user/admin", severity: "Warning");
-
-
+                s.DeletedDate = DateTime.UtcNow;
+            }, reason: "Shipment soft-deleted by owner/admin", severity: "Warning");
+        }
         public async Task<bool> ChangeStatusAsync(Guid id, int status = 1)
         {
             if (id == Guid.Empty) return false;
 
-            var userId = _userService.GetLoggedInUser();
+            var userId = _currentUser.GetLoggedInUser();
             var statusEnum = (ShipmentStatusEnum)status;
 
-            //await ExecuteTransitionAsync(
-            //    id: id,
-            //    userId: userId,
-            //    statusName: statusEnum.ToString(),
-            //    updateAction: s => s.CurrentState = status);
-
             return true;
         }
+     
 
-        public async Task<bool> DeleteAsync(Guid id)
-        {
-            if (id == Guid.Empty) return false;
-
-            var userId = _userService.GetLoggedInUser();
-            await Delete(id, userId);
-            return true;
-        }
-        //public async Task Approved(Guid shipmentId, Guid userId)
+        //public async Task<bool> DeleteAsync(Guid id)
         //{
-        //    if (shipmentId == Guid.Empty)
-        //        throw new ArgumentException("Shipment ID is required", nameof(shipmentId));
+        //    if (id == Guid.Empty) return false;
 
-        //    try
-        //    {
-        //        await _unitOfWork.BeginTransactionAsync();
-
-        //        // Load existing shipment to validate payment
-        //        var existingShipment = await _repo.GetById(shipmentId);
-        //        if (existingShipment == null)
-        //            throw new InvalidOperationException("Shipment not found.");
-        //        if (!existingShipment.IsPaid)
-        //            throw new InvalidOperationException("Shipment must be paid before approval.");
-
-        //        existingShipment.TrackingNumber?.ToString();
-        //        // Update audit fields directly
-        //        await _repo.UpdateFields(shipmentId, a =>
-        //        {
-        //            a.CurrentState = (int)ShipmentStatusEnum.Approved;
-        //            a.ApprovedBy = userId;
-        //            a.ApprovedAt = DateTime.UtcNow;
-        //        });
-
-        //        await _unitOfWork.CommitAsync();
-
-        //        // 🆕 Security & Audit Event
-        //        await _securityLogger.LogShipmentStatusChanged(
-        //            shipmentId: shipmentId,
-        //            status: "Approved",
-        //            userId: userId.ToString(),
-        //            trackingNumber: existingShipment.TrackingNumber?.ToString());
-
-
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await _unitOfWork.RollbackAsync();
-        //        throw new Exception("Error while approving shipment", ex);
-        //    }
+        //    var userId = _currentUser.GetLoggedInUser();
+        //    await Delete(id, userId);
+        //    return true;
         //}
-        //public async Task ReadyForShip(Guid id, Guid carrierId, Guid userId)
-        //{
-        //    if (id == Guid.Empty)
-        //        throw new ArgumentException("Shipment ID is required", nameof(id));
-
-        //    try
-        //    {
-        //        await _unitOfWork.BeginTransactionAsync();
-
-        //        var existingShipment = await _repo.GetById(id);
-        //        if (existingShipment == null)
-        //            throw new InvalidOperationException("Shipment not found.");
-        //        if (!existingShipment.IsPaid)
-        //            throw new InvalidOperationException("Shipment must be paid before approval.");
-        //        existingShipment.TrackingNumber?.ToString();
-
-
-        //        await _repo.UpdateFields(id, shipment =>
-        //        {
-        //            shipment.CurrentState = (int)ShipmentStatusEnum.ReadyForShipping;
-        //            shipment.CarrierId = carrierId;
-        //            shipment.ReadyBy = userId;
-        //            shipment.ReadyAt = DateTime.UtcNow;
-        //            //shipment.UpdatedDate = DateTime.UtcNow;
-        //            //shipment.UpdatedBy = userId;
-        //        });
-
-        //        await _unitOfWork.CommitAsync();
-
-        //        // ✅ Security Audit: Logs CarrierId with the Ready status!
-        //        await _securityLogger.LogShipmentStatusChanged(
-        //            shipmentId: id,
-        //            status: "ReadyForShipping",
-        //            userId: userId.ToString(),
-        //            carrierId: carrierId.ToString(),
-        //            trackingNumber: existingShipment.TrackingNumber?.ToString(),
-        //            severity: "Information");
-
-
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await _unitOfWork.RollbackAsync();
-        //        _logger.LogError(ex, "Failed to mark shipment {ShipmentId} as ready for shipping", id);
-        //        throw new Exception($"Error marking shipment ready for shipping: {ex.Message}", ex);
-        //    }
-        //}
-
-
-
-
-        //public async Task Shipped(Guid id, Guid userId)
-        //{
-        //    if (id == Guid.Empty)
-        //        throw new ArgumentException("Shipment ID is required", nameof(id));
-        //    try
-        //    {
-        //        await _unitOfWork.BeginTransactionAsync();
-
-        //        var existingShipment = await _repo.GetById(id);
-        //        if (existingShipment == null)
-        //            throw new InvalidOperationException("Shipment not found.");
-        //        if (!existingShipment.IsPaid)
-        //            throw new InvalidOperationException("Shipment must be paid before approval.");
-        //        existingShipment.TrackingNumber?.ToString();
-
-        //        await _repo.UpdateFields(id, shipment =>
-        //        {
-        //            shipment.CurrentState = (int)ShipmentStatusEnum.Shipped;
-        //            shipment.ShippedBy = userId;
-        //            shipment.ShippedAt = DateTime.UtcNow;
-        //           // shipment.DelivryDate = deliveryDate;  // Set to current time
-        //        });
-        //        await _unitOfWork.CommitAsync();
-
-        //        // 🆕 Security & Audit Event
-        //        await _securityLogger.LogShipmentStatusChanged(
-        //            shipmentId: id,
-        //            status: "Shipped",
-        //            userId: userId.ToString(),
-        //            trackingNumber: existingShipment.TrackingNumber?.ToString());
-
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await _unitOfWork.RollbackAsync();
-        //        _logger.LogError(ex, "Failed to mark shipment {ShipmentId} as shipped", id);
-        //        throw new Exception($"Error marking shipment as shipped: {ex.Message}", ex);
-        //    }
-        //}
-
-        //public async Task Delivered(Guid shipmentId, Guid userId)
-        //{
-        //    if (shipmentId == Guid.Empty)
-        //        throw new ArgumentException("Shipment ID is required", nameof(shipmentId));
-
-        //    try
-        //    {
-        //        await _unitOfWork.BeginTransactionAsync();
-
-
-        //        var existingShipment = await _repo.GetById(shipmentId);
-        //        if (existingShipment == null)
-        //            throw new InvalidOperationException("Shipment not found.");
-        //        if (!existingShipment.IsPaid)
-        //            throw new InvalidOperationException("Shipment must be paid before approval.");
-        //        existingShipment.TrackingNumber?.ToString();
-        //        // Update audit fields and actual delivery timestamp
-        //        await _repo.UpdateFields(shipmentId, a =>
-        //        {
-        //            a.CurrentState = (int)ShipmentStatusEnum.Delivered;
-        //            a.DeliveredBy = userId;
-        //            a.DeliveredAt = DateTime.UtcNow;
-        //            a.DelivryDate = DateTime.UtcNow; // ✅ Sets real delivery date
-        //        });
-
-        //        await _unitOfWork.CommitAsync();
-        //        // ✅ Centralized Security & Audit Event (With Tracking Number & Carrier)
-        //        await _securityLogger.LogShipmentStatusChanged(
-        //            shipmentId: shipmentId,
-        //            status: "Delivered",
-        //            userId: userId.ToString(),
-        //            trackingNumber: existingShipment.TrackingNumber?.ToString(),
-        //            carrierId: existingShipment.CarrierId?.ToString(),
-        //            reason: "Package marked as delivered",
-        //            severity: "Information");
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await _unitOfWork.RollbackAsync();
-        //        throw new Exception("Error while delivering shipment", ex);
-        //    }
-        //}
-
-
-        //public async Task Delete(Guid id, Guid userId)
-        //{
-        //    if (id == Guid.Empty)
-        //        throw new ArgumentException("Shipment ID is required", nameof(id));
-
-        //    try
-        //    {
-        //        await _unitOfWork.BeginTransactionAsync();
-
-        //        var existingShipment = await _repo.GetById(id);
-        //        if (existingShipment == null)
-        //            throw new InvalidOperationException("Shipment not found.");
-        //        existingShipment.TrackingNumber?.ToString();
-        //        await _repo.UpdateFields(id, shipment =>
-        //        {
-        //            shipment.CurrentState = (int)ShipmentStatusEnum.Deleted;
-        //            shipment.IsDeleted = true;
-        //            shipment.DeletedBy = userId;
-        //            //shipment.DeletedDate = DateTime.UtcNow;
-        //            //shipment.UpdatedDate = DateTime.UtcNow;
-        //            //shipment.UpdatedBy = userId;
-        //        });
-
-        //        await _unitOfWork.CommitAsync();
-
-        //        // ✅ Security Audit: Log Deletion with 'Warning' severity!
-        //        await _securityLogger.LogShipmentStatusChanged(
-        //            shipmentId: id,
-        //            status: "Deleted",
-        //            userId: userId.ToString(),
-        //            trackingNumber: existingShipment.TrackingNumber?.ToString(),
-        //            reason: "Shipment soft-deleted by user/admin",
-        //            severity: "Warning"); // 👈 High visibility in security dashboards
-
-
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await _unitOfWork.RollbackAsync();
-        //        _logger.LogError(ex, "Failed to delete shipment {ShipmentId}", id);
-        //        throw new Exception($"Error deleting shipment: {ex.Message}", ex);
-        //    }
-        //}
-
-
-
-        //public async Task Refunded(Guid id, Guid userId, string? reason = null)
-        //{
-        //    if (id == Guid.Empty)
-        //        throw new ArgumentException("Shipment ID is required", nameof(id));
-
-        //    try
-        //    {
-        //        await _unitOfWork.BeginTransactionAsync();
-
-        //        var existingShipment = await _repo.GetById(id);
-        //        if (existingShipment == null)
-        //            throw new InvalidOperationException("Shipment not found.");
-        //        existingShipment.TrackingNumber?.ToString();
-        //        await _repo.UpdateFields(id, shipment =>
-        //        {
-        //            shipment.CurrentState = (int)ShipmentStatusEnum.Refunded;
-        //            shipment.IsPaid = false; // 👈 CRITICAL: Money was refunded, so it is no longer paid!
-        //            shipment.RefundedBy   = userId;
-        //            shipment.RefundedAt = DateTime.UtcNow;
-        //            shipment.RefundReason = reason; // If you have this column
-        //            //shipment.UpdatedDate = DateTime.UtcNow;
-        //            //shipment.UpdatedBy = userId;
-        //        });
-
-        //        await _unitOfWork.CommitAsync();
-
-        //        // 🆕 Security & Audit Event
-        //        await _securityLogger.LogShipmentStatusChanged(
-        //            shipmentId: id,
-        //            status: "Refunded",
-        //            userId: userId.ToString(),
-        //            trackingNumber: existingShipment.TrackingNumber?.ToString(),
-        //            reason: reason,
-        //            severity: "Warning");
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await _unitOfWork.RollbackAsync();
-        //        _logger.LogError(ex, "Failed to mark shipment {ShipmentId} as refunded", id);
-        //        throw new Exception($"Error refunding shipment: {ex.Message}", ex);
-        //    }
-        //}
-
-
-        //public async Task Cancelled(Guid id, Guid userId, string? reason = null)
-        //{
-        //    if (id == Guid.Empty)
-        //        throw new ArgumentException("Shipment ID is required", nameof(id));
-
-        //    try
-        //    {
-        //        await _unitOfWork.BeginTransactionAsync();
-
-        //        var existingShipment = await _repo.GetById(id);
-        //        if (existingShipment == null)
-        //            throw new InvalidOperationException("Shipment not found.");
-        //        existingShipment.TrackingNumber?.ToString();
-        //        await _repo.UpdateFields(id, shipment =>
-        //        {
-        //            shipment.CurrentState = (int)ShipmentStatusEnum.Cancelled;
-        //            shipment.CancelledBy = userId;
-        //            shipment.CancelledAt = DateTime.UtcNow;
-        //            shipment.CancellationReason = reason;
-        //            shipment.IsPaid = false; // Cancellation closes payment
-        //            //shipment.UpdatedDate = DateTime.UtcNow;
-        //            //shipment.UpdatedBy = userId;
-        //        });
-
-        //        await _unitOfWork.CommitAsync();
-
-        //        await _securityLogger.LogShipmentStatusChanged(
-        //            shipmentId: id,
-        //            status: "Cancelled",
-        //            userId: userId.ToString(),
-        //            trackingNumber: existingShipment.TrackingNumber?.ToString(),
-        //            reason: reason,
-        //            severity: "Warning");
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await _unitOfWork.RollbackAsync();
-        //        _logger.LogError(ex, "Failed to cancel shipment {ShipmentId}", id);
-        //        throw new Exception($"Error cancelling shipment: {ex.Message}", ex);
-        //    }
-        //}
-
-        //public async Task Returned(Guid id, Guid userId, string? reason = null)
-        //{
-        //    if (id == Guid.Empty)
-        //        throw new ArgumentException("Shipment ID is required", nameof(id));
-
-        //    try
-        //    {
-        //        await _unitOfWork.BeginTransactionAsync();
-
-        //        var existingShipment = await _repo.GetById(id);
-        //        if (existingShipment == null)
-        //            throw new InvalidOperationException("Shipment not found.");
-        //        existingShipment.TrackingNumber?.ToString();
-        //        await _repo.UpdateFields(id, shipment =>
-        //        {
-        //            shipment.CurrentState = (int)ShipmentStatusEnum.Returned;
-        //            shipment.ReturnedBy = userId;
-        //            shipment.ReturnedAt = DateTime.UtcNow;
-        //            shipment.ReturnReason = reason;
-        //            //shipment.UpdatedDate = DateTime.UtcNow;
-        //            //shipment.UpdatedBy = userId;
-        //        });
-
-        //        await _unitOfWork.CommitAsync();
-        //        // ✅ Security & Audit Log: Records the Return with the exact Reason
-        //        await _securityLogger.LogShipmentStatusChanged(
-        //            shipmentId: id,
-        //            status: "Returned",
-        //            userId: userId.ToString(),
-        //            trackingNumber: existingShipment.TrackingNumber?.ToString(),
-        //            carrierId: existingShipment.CarrierId?.ToString(),
-        //            reason: reason,
-        //            severity: "Warning"); // 👈 Warning severity for high visibility in audits
-
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await _unitOfWork.RollbackAsync();
-        //        _logger.LogError(ex, "Failed to mark shipment {ShipmentId} as returned", id);
-        //        throw new Exception($"Error returning shipment: {ex.Message}", ex);
-        //    }
-        //}
-
     }
 }

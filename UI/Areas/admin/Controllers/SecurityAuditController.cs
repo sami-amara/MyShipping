@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
-using UI.Constants;
+using Business.Constants;
 using UI.Services;
 using Business.Services.Logging;
 using UI.Helpers;

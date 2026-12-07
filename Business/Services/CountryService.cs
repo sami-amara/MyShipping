@@ -19,7 +19,8 @@ namespace Business.Services
 {
     public class CountryService : BaseService<TbCountry, CountryDto>, ICountry
     {
-        public CountryService(IGenericRepository<TbCountry> repository, IMapper mapper, IUserService userService) : base(repository, mapper, userService)
+        public CountryService(IGenericRepository<TbCountry> repository, IMapper mapper, ICurrentUser currentUser) 
+            : base(repository, mapper, currentUser)
         {
 
         }

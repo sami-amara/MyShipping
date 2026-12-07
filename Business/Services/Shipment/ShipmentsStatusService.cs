@@ -21,7 +21,8 @@ namespace Business.Services.Shipment
 {
     public class ShipmentsStatusService : BaseService<TbShippmentStatus, ShippmentStatusDto>, IShipmentsStatus
     {
-        private readonly IUserService _userService;
+        // private readonly IUserService _userService;
+        private readonly ICurrentUser _currentUser;
         private readonly IUserReceiver _userReceiver;
         private readonly IUserSender _userSender;
         private readonly IUnitOfWork _unitOfWork;
@@ -29,11 +30,12 @@ namespace Business.Services.Shipment
         private readonly IMapper _mapper;
         private readonly ILogger<ShipmentsStatusService> _logger;
         public ShipmentsStatusService(IGenericRepository<TbShippmentStatus> repository,
-            IMapper mapper, IUserService userService,
+            IMapper mapper, ICurrentUser currentUser,
             IUserReceiver userReceiver, IUserSender userSender, IUnitOfWork unitOfWork, ILogger<ShipmentsStatusService> logger) 
-            : base(unitOfWork, mapper, userService)
+            : base(unitOfWork, mapper, currentUser)
         {
-            _userService = userService;
+            //_userService = userService;
+            _currentUser = currentUser;
             _userReceiver = userReceiver;
             _userSender = userSender;
             _unitOfWork = unitOfWork;
@@ -58,7 +60,7 @@ namespace Business.Services.Shipment
            
 
             var now = DateTime.UtcNow;
-            var userId = _userService.GetLoggedInUser();
+            var userId = _currentUser.GetLoggedInUser();
             dbObject.CreatedBy = userId;
             dbObject.CreatedDate = now;
 

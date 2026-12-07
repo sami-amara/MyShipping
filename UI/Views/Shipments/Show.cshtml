@@ -2,14 +2,19 @@
 @using Business.DTOS
 @using Business.Services.Shipment
 @model Business.DTOS.ShippmentDto
+@using Business.Rules
+@using System.Security.Claims
+@using Business.Constants
 
 @{
     ViewData["Title"] = AppResource.Labels.ShipmentDetails ?? "Shipment Details";
+    var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+    var isOwnerOrAdmin = User.IsInRole(RoleNames.Admin) || (Guid.TryParse(currentUserId, out var uid) && Model?.CreatedBy == uid);
 
-    // ✅ Get current status
     var currentState = Model?.CurrentState ?? 0;
     var isCreated = currentState == (int)ShipmentStatusEnum.Created;
-    var canEdit = Enum.IsDefined(typeof(ShipmentStatusEnum), currentState) && currentState <= (int)ShipmentStatusEnum.ReadyForShipping;
+ 
+    var canEdit = ShipmentPaymentRules.ValidateCanEdit(Model?.IsPaid ?? false, currentState) == null;
     var updated = Enum.IsDefined(typeof(ShipmentStatusEnum), currentState) && currentState <= (int)ShipmentStatusEnum.Updated;
 }
 
@@ -34,8 +39,8 @@
                     </a>
                 }
 
-                @* ✅ Only show Delete for Created status *@
-                @if (isCreated || updated)
+                @* Delete: the owner or an Admin, and only while the shipment is unpaid and still Created. *@
+                @if (isOwnerOrAdmin && ShipmentPaymentRules.ValidateCanDelete(Model?.IsPaid ?? false, currentState) == null)
                 {
                     <input type="hidden" id="deleteForm_Id" value="@Model?.Id" />
                     <button id="btnDelete" type="button" class="btn btn-sm btn-danger btn-delete" data-id="@Model?.Id">

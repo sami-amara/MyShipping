@@ -1,8 +1,11 @@
-﻿using AutoMapper;
+﻿using AppResource;
+using AutoMapper;
+using Business.Constants;
 using Business.Contracts;
 using Business.Contracts.Shipment;
 using Business.DTOS;
 using Business.Helpers;
+using Business.Rules;
 using Business.Services.Shipment.ManageShipmentsState;
 using DataAccessLayer.Exceptions;
 using DataAccessLayer.Model;
@@ -11,11 +14,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System;
+using System.Security.Claims;
 using System.Text.Json;
-using UI.Constants;
 using UI.Helpers;
 using UI.Models;
-using AppResource;
 
 namespace UI.Controllers
 {
@@ -183,7 +185,6 @@ namespace UI.Controllers
                 }
 
                 // ✅ Safe to delete (soft delete by changing status to Deleted)
-                //await _shipments.ChangeStatus(id, (int)ShipmentStatusEnum.Deleted);
                 await _shipmentCommand.ChangeStatusAsync(id, (int)ShipmentStatusEnum.Deleted);
                 TempData["MessageType"] = MessageType.DeleteSuccess;
                 TempData["Message"] = Labels.ShipmentDeletedSuccessfully;
@@ -197,7 +198,6 @@ namespace UI.Controllers
 
             return RedirectToAction(nameof(List));
         }
-        
 
         public async Task<IActionResult> Show(Guid id)
         {
@@ -208,6 +208,15 @@ namespace UI.Controllers
                 var dto = await _shipmentQuery.GetByIdAsync(id);
                 if (dto == null) return NotFound();
 
+                // Staff may open any shipment; a customer only their own.
+                // NotFound (not Forbid) so a stranger can't tell the shipment exists.
+                var isOwner = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+                              && dto.CreatedBy == userId;
+                var isStaff = new[] { RoleNames.Admin, RoleNames.Reviewer, RoleNames.Operation, RoleNames.OperationManager }
+                              .Any(User.IsInRole);
+                if (!isOwner && !isStaff)
+                    return NotFound();
+
                 return View(dto);
             }
             catch (Exception ex)
@@ -216,6 +225,7 @@ namespace UI.Controllers
                 return StatusCode(500);
             }
         }
+     
 
         public async Task<IActionResult> Edit(Guid id)
         {
@@ -225,6 +235,20 @@ namespace UI.Controllers
             {
                 var dto = await _shipmentQuery.GetByIdAsync(id);
                 if (dto == null) return NotFound();
+
+                // Only the owner or an Admin. NotFound (not Forbid) so a stranger can't tell the shipment exists.
+                var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var isOwner = Guid.TryParse(userId, out var parsedId) && dto.CreatedBy == parsedId;
+                if (!isOwner && !User.IsInRole(RoleNames.Admin))
+                    return NotFound();
+
+                // Paid or already approved shipments are locked: send the user back to the details page.
+                if (ShipmentPaymentRules.ValidateCanEdit(dto.IsPaid, dto.CurrentState) != null)
+                {
+                    TempData["MessageType"] = MessageType.UpdateFailed;
+                    return RedirectToAction(nameof(Show), new { id });
+                }
+
                 return View(dto);
             }
             catch (Exception ex)
@@ -240,7 +264,6 @@ namespace UI.Controllers
         {
             if (model == null) return BadRequest();
 
-            // handle simple wizard navigation if you use it (Previous/Next)... here we assume full save
             if (!TryValidateModel(model))
             {
                 return View(model);
@@ -248,11 +271,22 @@ namespace UI.Controllers
 
             try
             {
-                // Call the strongly-typed service method directly. Edit returns Task (void) so
-                // if it completes without throwing we treat the update as successful.
+                // The service checks ownership and the edit rule; if it returns, the update succeeded.
                 await _shipmentCommand.Edit(model).ConfigureAwait(false);
 
                 TempData["MessageType"] = MessageType.UpdateSuccess;
+                return RedirectToAction(nameof(Show), new { id = model.Id });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Not the owner. Already written to the Security Audit log by the service.
+                return NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                // A business rule said no (paid, approved, ...). Already audited by the service.
+                _logger.LogInformation("Edit refused for shipment {Id}: {Reason}", model.Id, ex.Message);
+                TempData["MessageType"] = MessageType.UpdateFailed;
                 return RedirectToAction(nameof(Show), new { id = model.Id });
             }
             catch (DataAccessExceptions dex)
@@ -270,6 +304,8 @@ namespace UI.Controllers
                 return View(model);
             }
         }
+
+
 
         // POST: ShipmentsController/Create
         [HttpPost]

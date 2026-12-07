@@ -1,11 +1,11 @@
-﻿@model IEnumerable<UI.Models.DeactivatedUserDto>
+﻿@model IEnumerable<Business.DTOS.DeactivatedUserDto>
 @{
     ViewData["Title"] = Labels.DeactivatedAccounts;
 }
 
 <div class="content-wrapper">
     <div class="page-header">
-        <h3 class="page-title">🔐 @Labels.DeactivatedUserAccounts</h3>
+        <h3 class="page-title"><i class="mdi mdi-account-off-outline me-2"></i>@Labels.DeactivatedUserAccounts</h3>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item">@Labels.Configurations</li>
@@ -26,8 +26,8 @@
             @if (Model.Any())
             {
                 <div class="table-responsive">
-                    <table class="table table-hover" id="deactivatedUsersTable"
-                           data-reactivate-url="@Url.Action("ReactivateUser", "Users", new { area = "admin" })"
+                    <table class="table table-hover align-middle" id="deactivatedUsersTable"
+                           data-reactivate-url="@Url.Action("Reactivate", "DeactivatedAccounts", new { area = "admin" })"
                            data-confirm-title="@Labels.ReactivateConfirmTitle"
                            data-confirm-text="@Labels.ReactivateConfirmText"
                            data-confirm-button="@Labels.ReactivateConfirmButton">
@@ -46,13 +46,15 @@
                                 <tr>
                                     <td><strong>@user.Email</strong></td>
                                     <td>@user.FirstName @user.LastName</td>
-                                    <td>
+                                    <td class="text-nowrap">
                                         <small class="text-muted">
-                                            @(user.DeactivatedAt?.ToString("MMM dd, yyyy HH:mm") ?? "—")
+                                            @(user.DeactivatedAt?.ToString("MMM dd, yyyy HH:mm 'UTC'") ?? "—")
                                         </small>
                                     </td>
                                     <td>
-                                        <label class="badge badge-secondary">@Labels.Deactivated</label>
+                                        <span class="badge-soft badge-soft-neutral">
+                                            <i class="mdi mdi-account-off"></i>@Labels.Deactivated
+                                        </span>
                                     </td>
                                     <td>
                                         <button type="button"
@@ -71,7 +73,7 @@
             else
             {
                 <div class="alert alert-info mb-0">
-                    <strong>✅ @Labels.NoDeactivatedAccounts</strong><br>
+                    <strong><i class="mdi mdi-check-circle-outline me-1"></i>@Labels.NoDeactivatedAccounts</strong><br />
                     @Labels.AllAccountsActive
                 </div>
             }
@@ -84,59 +86,3 @@
 @section Scripts {
     <script src="~/Admin/assets/js/deactivated-users.js" asp-append-version="true"></script>
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- 

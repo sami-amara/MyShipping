@@ -1,10 +1,12 @@
 using AutoMapper;
 using Business.Contracts;
+using Business.Contracts.Payments;
 using Business.DTOS;
 using Business.Payments.Gateway;
 using Business.Payments.PayPal;
-using Business.Payments.Stripe;
 using Business.Payments.Shared;
+using Business.Payments.Stripe;
+using Business.Rules;
 using DataAccessLayer.Contracts;
 using DataAccessLayer.Model;
 using Domains;
@@ -14,7 +16,6 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Business.Contracts.Payments;
 
 namespace Business.Services
 {
@@ -29,7 +30,8 @@ namespace Business.Services
         private readonly IGenericRepository<TbShippment> _shipmentRepository;
         private readonly IGenericRepository<TbPaymentWebhookEvent> _webhookEventRepository;
         private readonly IMapper _mapper;
-        private readonly IUserService _userService;
+        private readonly ICurrentUser _currentUser;
+        //private readonly IUserService _userService;
         private readonly IPaymentGatewayFactory _paymentGatewayFactory;
 
         public PaymentTransactionService(
@@ -38,15 +40,15 @@ namespace Business.Services
             IGenericRepository<TbShippment> shipmentRepository,
             IGenericRepository<TbPaymentWebhookEvent> webhookEventRepository,
             IMapper mapper,
-            IUserService userService,
-            IPaymentGatewayFactory paymentGatewayFactory) : base(repository, mapper, userService)
+            ICurrentUser currentUser,
+            IPaymentGatewayFactory paymentGatewayFactory) : base(repository, mapper, currentUser)
         {
             _repository = repository;
             _paymentMethodRepository = paymentMethodRepository;
             _shipmentRepository = shipmentRepository;
             _webhookEventRepository = webhookEventRepository;
             _mapper = mapper;
-            _userService = userService;
+            _currentUser = currentUser;
             _paymentGatewayFactory = paymentGatewayFactory;
         }
 
@@ -289,7 +291,7 @@ namespace Business.Services
                 {
                     persistedTransaction.ProviderName = "PayPal";
                     persistedTransaction.UpdatedDate = DateTime.UtcNow;
-                    persistedTransaction.UpdatedBy = _userService.GetLoggedInUser();
+                    persistedTransaction.UpdatedBy = _currentUser.GetLoggedInUser();
                     await _repository.Update(persistedTransaction);
                 }
 
@@ -300,7 +302,7 @@ namespace Business.Services
                     s.IsPaid = true;
                     s.PaymentMethodId = request.PaymentMethodId;
                     s.UpdatedDate = DateTime.UtcNow;
-                    s.UpdatedBy = _userService.GetLoggedInUser();
+                    s.UpdatedBy = _currentUser.GetLoggedInUser();
                 });
                 return new PaymentOrchestrationResult
                 {
@@ -371,6 +373,14 @@ namespace Business.Services
                 var (stripePaymentMethodId, methodError) = await GetStripePaymentMethodIdOrError();
                 if (methodError != null) return methodError;
 
+                ////New add to test 
+                ///
+                if (await _repository.Exists(t => t.TransactionReference == request.PaymentIntentId))
+                    return CreateErrorResult(400, "This payment has already been recorded");
+                //var alreadyUsed = await _repository.GetFirstOrDefault(t => t.TransactionReference == request.PaymentIntentId);
+                //if (alreadyUsed != null)
+                //    return CreateErrorResult(400, "This payment has already been recorded");
+
                 // Get Stripe gateway
                 var (stripeGateway, gatewayError) = GetGatewayOrError<PaymentGateways.StripePaymentGateway>("Stripe");
                 if (gatewayError != null) return gatewayError;
@@ -416,7 +426,7 @@ namespace Business.Services
                 {
                     persistedTransaction.ProviderName = "Stripe";
                     persistedTransaction.UpdatedDate = DateTime.UtcNow;
-                    persistedTransaction.UpdatedBy = _userService.GetLoggedInUser();
+                    persistedTransaction.UpdatedBy = _currentUser.GetLoggedInUser();
                     await _repository.Update(persistedTransaction);
                 }
 
@@ -426,7 +436,7 @@ namespace Business.Services
                     s.IsPaid = true;
                     s.PaymentMethodId = stripePaymentMethodId.Value;
                     s.UpdatedDate = DateTime.UtcNow;
-                    s.UpdatedBy = _userService.GetLoggedInUser();
+                    s.UpdatedBy = _currentUser.GetLoggedInUser();
                 });
                 return new PaymentOrchestrationResult
                 {
@@ -495,7 +505,7 @@ namespace Business.Services
                 Description = $"Shipment Payment - Shipment ID: {shipmentId}",
                 Customer = new CustomerInfo
                 {
-                    UserId = _userService.GetLoggedInUser().ToString()
+                    UserId = _currentUser.GetLoggedInUser().ToString()
                 },
                 Metadata = new Dictionary<string, string>
                 {
@@ -530,7 +540,7 @@ namespace Business.Services
                 Notes = paymentResult.Success 
                     ? $"Payment processed successfully via {gateway.GetProviderName()}" 
                     : $"Payment failed via {gateway.GetProviderName()}: {paymentResult.ErrorMessage}",
-                CreatedBy = _userService.GetLoggedInUser(),
+                CreatedBy = _currentUser.GetLoggedInUser(),
                 CreatedDate = DateTime.UtcNow,
                 CurrentState = 1
             };
@@ -558,6 +568,13 @@ namespace Business.Services
             var shipment = await _shipmentRepository.GetById(shipmentId);
             if (shipment == null)
                 throw new ArgumentException($"Shipment with ID {shipmentId} not found");
+
+            // Check every business rule BEFORE any money moves.
+            var ruleError = ShipmentPaymentRules.ValidateCanRefund(shipment.IsPaid, shipment.CurrentState);
+            if (ruleError != null)
+                throw new InvalidOperationException(ruleError);
+
+
             // Get payment transaction
             var transactions = await _repository.GetList(
                 pt => pt.ShipmentId == shipmentId,
@@ -569,9 +586,7 @@ namespace Business.Services
             var transaction = transactions.FirstOrDefault();
             if (transaction == null)
                 throw new InvalidOperationException("No payment transaction found for this shipment");
-            // Validate refund eligibility
-            if (!shipment.IsPaid)
-                throw new InvalidOperationException("Only paid shipments can be refunded");
+          
             if (transaction.TransactionStatus == (int)PaymentTransactionStatus.Refunded)
                 throw new InvalidOperationException("This payment has already been refunded");
             if (transaction.TransactionStatus != (int)PaymentTransactionStatus.Completed)
@@ -610,19 +625,12 @@ namespace Business.Services
             transaction.AdditionalInfo = string.IsNullOrWhiteSpace(transaction.AdditionalInfo)
                 ? $"{providerName} Refund ID: {refundResult.RefundId}"
                 : transaction.AdditionalInfo + $" | {providerName} Refund ID: {refundResult.RefundId}";
-            transaction.UpdatedBy = _userService.GetLoggedInUser();
+            transaction.UpdatedBy = _currentUser.GetLoggedInUser();
             transaction.UpdatedDate = refundTimestamp;
 
             // Update transaction in database
             await _repository.Update(transaction);
-            //// Update shipment status to refunded
-            //await _shipmentRepository.UpdateFields(shipment.Id, s =>
-            //{
-            //    s.IsPaid = false;
-            //    s.CurrentState = (int)Business.Services.Shipment.ManageShipmentsState.ShipmentStatusEnum.Refunded;
-            //    s.UpdatedBy = _userService.GetLoggedInUser();
-            //    s.UpdatedDate = refundTimestamp;
-            //});
+          
             var dto = _mapper.Map<PaymentTransactionDto>(transaction);
             dto.TransactionStatusName = GetStatusName(transaction.TransactionStatus);
             dto.PaymentMethodName = transaction.PaymentMethod?.MethodEname ?? transaction.PaymentMethod?.MethdAname;
@@ -882,7 +890,7 @@ namespace Business.Services
                 ProcessingNotes = null,
                 ReceivedAt = DateTime.UtcNow,
                 CurrentState = 1,
-                CreatedBy = _userService.GetLoggedInUser(),
+                CreatedBy = _currentUser.GetLoggedInUser(),
                 CreatedDate = DateTime.UtcNow
             };
 
@@ -902,7 +910,7 @@ namespace Business.Services
 
             webhookEvent.IsProcessed = isProcessed;
             webhookEvent.ProcessingNotes = processingNotes;
-            webhookEvent.UpdatedBy = _userService.GetLoggedInUser();
+            webhookEvent.UpdatedBy = _currentUser.GetLoggedInUser();
             webhookEvent.UpdatedDate = DateTime.UtcNow;
 
             await _webhookEventRepository.Update(webhookEvent);
@@ -945,7 +953,7 @@ namespace Business.Services
             tx.Notes = string.IsNullOrWhiteSpace(tx.Notes)
                 ? $"Reconciled by webhook: {eventType}"
                 : tx.Notes + $"\nReconciled by webhook: {eventType}";
-            tx.UpdatedBy = _userService.GetLoggedInUser();
+            tx.UpdatedBy = _currentUser.GetLoggedInUser();
             tx.UpdatedDate = DateTime.UtcNow;
 
             await _repository.Update(tx);
@@ -982,7 +990,7 @@ namespace Business.Services
                 transaction.Notes = $"PayPal capture failed: {captureResult.ErrorMessage}";
             }
 
-            transaction.UpdatedBy = _userService.GetLoggedInUser();
+            transaction.UpdatedBy = _currentUser.GetLoggedInUser();
             transaction.UpdatedDate = DateTime.UtcNow;
 
             await _repository.Update(transaction);

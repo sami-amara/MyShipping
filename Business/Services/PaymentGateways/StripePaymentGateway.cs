@@ -374,6 +374,20 @@ namespace Business.Services.PaymentGateways
                     };
                 }
 
+                if (!paymentIntent.Metadata.TryGetValue("shipmentId", out var intentShipmentId)
+    || !Guid.TryParse(intentShipmentId, out var intentShipment)
+    || intentShipment != shipmentId)
+                {
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        TransactionId = paymentIntentId,
+                        Status = PaymentStatus.Failed,
+                        ErrorMessage = "This payment does not belong to this shipment",
+                        StatusCode = 400
+                    };
+                }
+
                 return new PaymentResult
                 {
                     Success = true,
@@ -385,6 +399,18 @@ namespace Business.Services.PaymentGateways
                     Currency = paymentIntent.Currency.ToUpper(),
                     Message = "Payment captured successfully",
                     AdditionalInfo = $"Stripe PaymentIntent: {paymentIntent.Id}"
+                };
+            }
+            //New added
+            catch (StripeException ex) when (ex.StripeError?.Code == "resource_missing")
+            {
+                return new PaymentResult
+                {
+                    Success = false,
+                    TransactionId = paymentIntentId,
+                    Status = PaymentStatus.Failed,
+                    ErrorMessage = "Payment not found",
+                    StatusCode = 400
                 };
             }
             catch (StripeException ex)

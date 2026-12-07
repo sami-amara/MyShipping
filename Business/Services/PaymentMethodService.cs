@@ -20,7 +20,8 @@ namespace Business.Services
         private readonly IGenericRepository<TbPaymentMethod> _repository;
         private readonly IMapper _mapper;
 
-        public PaymentMethodService(IGenericRepository<TbPaymentMethod> repository, IMapper mapper, IUserService userService) : base(repository, mapper, userService)
+        public PaymentMethodService(IGenericRepository<TbPaymentMethod> repository, IMapper mapper, ICurrentUser currentUser)
+            : base(repository, mapper, currentUser)
         {
             _repository = repository;
             _mapper = mapper;

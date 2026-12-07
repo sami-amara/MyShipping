@@ -7,7 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using UI.Constants;
+using Business.Constants;
 using UI.Helpers;
 using UI.Models;
 

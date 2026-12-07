@@ -19,7 +19,9 @@ namespace WebApi.Logging.SecurityLogger
             IHttpContextAccessor httpContextAccessor,
             IServiceProvider serviceProvider)  // 🆕 Third parameter for database persistence
             : base(logger, httpContextAccessor, serviceProvider)  // 🆕 Pass all three to base class
+
         {
+
         }
     }
 }

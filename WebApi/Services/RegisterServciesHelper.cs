@@ -17,6 +17,7 @@ using DataAccessLayer.Repositories;
 using DataAccessLayer.UserModels;
 using Microsoft.ApplicationInsights.AspNetCore.Extensions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
@@ -36,6 +37,7 @@ using System.Globalization;
 using System.Text;
 using System.Threading.RateLimiting;
 using WebApi.Logging.SecurityLogger;
+using WebApi.Security;
 
 
 namespace WebApi.Services
@@ -69,21 +71,15 @@ namespace WebApi.Services
             if (string.IsNullOrWhiteSpace(conn))
                 throw new Exception("Connection string 'ShippingConnection' is missing");
 
-            //Console.WriteLine($"ConnectionString: {conn}");
+ 
 
             builder.Services.AddDbContext<ShippingContext>(options =>
                 options.UseSqlServer(conn)
                        .EnableSensitiveDataLogging(false)  // Disabled: too verbose in logs, security risk
                        .EnableDetailedErrors());
-                       // .LogTo(Console.WriteLine,  // COMMENTED: Removed EF query logging to reduce noise
-                       //        new[] { Microsoft.EntityFrameworkCore.DbLoggerCategory.Database.Command.Name },
-                       //        Microsoft.Extensions.Logging.LogLevel.Warning);
+                       
 
-            // ═══════════════════════════════════════════════════════════════
-            // ✅ IDENTITY CORE (UserManager only, NO authentication schemes)
-            // ═══════════════════════════════════════════════════════════════
-            // ❌ REMOVED: builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
-            // ✅ REPLACED WITH:
+            
             builder.Services.AddIdentityCore<ApplicationUser>(options =>
             {
                 options.Password.RequiredLength = 8;
@@ -101,9 +97,6 @@ namespace WebApi.Services
             .AddEntityFrameworkStores<ShippingContext>()
             .AddDefaultTokenProviders();
 
-            // ❌ REMOVED: builder.Services.Configure<IdentityOptions>() 
-            // (Options are now in AddIdentityCore above)
-
             // ═══════════════════════════════════════════════════════════════
             // Data Protection
             // ═══════════════════════════════════════════════════════════════
@@ -117,8 +110,7 @@ namespace WebApi.Services
                 .PersistKeysToFileSystem(new DirectoryInfo(dpPath))
                 .SetApplicationName("MyShipping");
 
-            //// ✅ OpenTelemetry for distributed tracing and observability
-            //builder.Services.AddOpenTelemetry(configuration, "MyShipping.WebApi");
+         
 
             // 
             // ✅ JWT BEARER AUTHENTICATION ONLY (NO COOKIES!)
@@ -154,11 +146,12 @@ namespace WebApi.Services
 
                     options.Events = new JwtBearerEvents
                     {
+                      
                         OnAuthenticationFailed = ctx =>
                         {
-                           
-                            Console.WriteLine($"❌ JWT Auth Failed: {ctx.Exception?.Message}");
-                            Console.WriteLine($"   Token: {ctx.Request.Headers["Authorization"]}");
+                            ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                                .CreateLogger("JwtBearer")
+                                .LogDebug("JWT authentication failed: {Reason}", ctx.Exception.GetType().Name);
                             return Task.CompletedTask;
                         },
                         OnTokenValidated = ctx =>
@@ -252,6 +245,9 @@ namespace WebApi.Services
             builder.Services.Configure<PaymentGatewayOptions>(
                 configuration.GetSection("PaymentGateways"));
 
+
+            builder.Services.AddHttpClient("PayPal");
+            builder.Services.AddHttpClient("Stripe");
             // ═══════════════════════════════════════════════════════════════
             // Rate Limiting
             // ═══════════════════════════════════════════════════════════════
@@ -412,17 +408,13 @@ namespace WebApi.Services
             builder.Services.AddScoped<ICity, CityService>();
             builder.Services.AddScoped<IUserSender, UserSenderService>();
             builder.Services.AddScoped<IUserReceiver, UserRceiverService>();
-
             builder.Services.AddScoped<IShipmentCommand, ShipmentCommandService>();
             builder.Services.AddScoped<IShipmentQuery, ShipmentQueryServic>();
-
-
-           
             builder.Services.AddScoped<IShipmentsStatus, ShipmentsStatusService>();
             builder.Services.AddScoped<ISubscriptionPackage, SbuscriptionPackageService>();
             builder.Services.AddScoped<IRefreshToken, RefreshTokenService>();
-            builder.Services.AddScoped<IUserService, UserService>();
-            builder.Services.AddScoped<IWebApiUserService, UserService>();  // ✅ MORE SPECIFIC
+            builder.Services.AddScoped<IWebApiUserService, UserService>();
+            builder.Services.AddScoped<IUserService>(sp => sp.GetRequiredService<IWebApiUserService>());
             builder.Services.AddScoped<IRateCalculator, RateCalculatorService>();
             builder.Services.AddScoped<ITrackingNumberCreator, TrackingNumberCreatorService>();
             builder.Services.AddScoped<IPaymentMethods, PaymentMethodService>();
@@ -430,27 +422,26 @@ namespace WebApi.Services
             builder.Services.AddScoped<IShippingPackage, ShipingPackgingService>();
             builder.Services.AddScoped<IRefreshTokenRetriver, RefreshTokenRetriverService>();
             builder.Services.AddScoped<ICarrier, CarrierService>();
-            // ✅ Register SecurityEventLogger via shared interface
-
-
-
-
-            //builder.Services.AddScoped<ISecurityEventLogger, SecurityEventLogger>();
-
+            builder.Services.AddScoped<IUserDirectory, UserDirectoryService>();
             builder.Services.AddScoped<ISecurityEventLogger>(sp =>
               new SecurityEventLogger(
                   sp.GetRequiredService<ILogger<SecurityEventLogger>>(),
                   sp.GetRequiredService<IHttpContextAccessor>(),
                   sp));  // 🔴 Pass IServiceProvider
-
             builder.Services.AddScoped<IShipmentAuditService, ShipmentAuditService>();
             builder.Services.AddScoped<ISecurityAuditLogRepository, SecurityAuditLogRepository>();
+            //builder.Services.AddScoped<Business.Contracts.IEmailSender, EmailSenderService>();
+            // Development without a working SendGrid key: write emails to the log instead of sending them
+            var useLogEmail = env.IsDevelopment() &&
+                (string.Equals(configuration["Email:Provider"], "Log", StringComparison.OrdinalIgnoreCase)
+                 || string.IsNullOrWhiteSpace(configuration["SendGrid:ApiKey"]));
 
-
-            builder.Services.AddScoped<Business.Contracts.IEmailSender, EmailSenderService>();
+            if (useLogEmail)
+                builder.Services.AddScoped<Business.Contracts.IEmailSender, LoggingEmailSender>();
+            else
+                builder.Services.AddScoped<Business.Contracts.IEmailSender, EmailSenderService>();
             builder.Services.AddScoped<TokenService>();
             builder.Services.AddScoped<GenericApiClient>();
-
             builder.Services.AddScoped<IShipmentStateHandlerFactory, ShipmentStateHandlerFactory>();
             builder.Services.AddScoped<CreatedShipment>();
             builder.Services.AddScoped<ApproveShipment>();
@@ -462,22 +453,17 @@ namespace WebApi.Services
             builder.Services.AddScoped<ReturnedShipment>();
             builder.Services.AddScoped<RefundedShipment>();
             builder.Services.AddScoped<DeletedShipment>();
-
-
-
             builder.Services.AddScoped<SecurityAuditService>();
+            builder.Services.AddScoped<AccountAuditService>();
+            builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
             builder.Services.AddSingleton<SecurityAuditTaskQueue>();
             builder.Services.AddHostedService<SecurityAuditBackgroundService>();
-
-       
-
-
             builder.Services.AddScoped<Business.Services.PaymentGateways.StripePaymentGateway>();
             builder.Services.AddScoped<Business.Services.PaymentGateways.PayPalPaymentGateway>();
             builder.Services.AddScoped<IPaymentGatewayFactory,
             Business.Services.PaymentGateways.PaymentGatewayFactory>();
+            builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, SecurityAuthorizationResultHandler>();
 
-          
             // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
             // Serilog Configuration
             // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
