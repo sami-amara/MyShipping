@@ -1,8 +1,11 @@
+using Business.Configuration;
+using Business.Contracts.Payments;
 using Business.Payments.Gateway;
 using Business.Payments.PayPal.Models;
 using Business.Payments.Shared;
-using Business.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Stripe.Climate;
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -10,7 +13,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Business.Contracts.Payments;
 
 namespace Business.Services.PaymentGateways
 {
@@ -36,17 +38,18 @@ namespace Business.Services.PaymentGateways
         private readonly HttpClient _httpClient;
         private string? _accessToken;
         private DateTime _tokenExpiry = DateTime.MinValue;
-
+        private readonly ILogger<PayPalPaymentGateway> _logger;
         /// <summary>
         /// Initializes a new instance of the PayPal payment gateway.
         /// </summary>
         /// <param name="options">Payment gateway configuration options containing PayPal credentials and settings</param>
         /// <param name="httpClientFactory">Factory for creating configured HTTP clients for PayPal API calls</param>
         /// <exception cref="InvalidOperationException">Thrown when ClientId or ClientSecret is not configured</exception>
-        public PayPalPaymentGateway(IOptions<PaymentGatewayOptions> options, IHttpClientFactory httpClientFactory)
+        public PayPalPaymentGateway(IOptions<PaymentGatewayOptions> options, IHttpClientFactory httpClientFactory,
+            ILogger<PayPalPaymentGateway> logger)
         {
             _options = options.Value.PayPal;
-
+            _logger = logger;
             if (string.IsNullOrEmpty(_options.ClientId))
                 throw new InvalidOperationException("PayPal ClientId is not configured");
             if (string.IsNullOrEmpty(_options.ClientSecret))
@@ -155,24 +158,29 @@ namespace Business.Services.PaymentGateways
             }
             catch (HttpRequestException ex)
             {
+                _logger.LogError(ex, "PayPal API call failed during payment creation");
+           
                 return new PaymentResult
                 {
                     Success = false,
                     Status = PaymentStatus.Failed,
-                    ErrorMessage = $"PayPal API error: {ex.Message}",
+                    ErrorMessage = "The payment provider could not be reached. Please try again later.",
                     ProcessedAt = DateTime.UtcNow
                 };
             }
+            
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Unexpected error during PayPal payment creation");
                 return new PaymentResult
                 {
                     Success = false,
                     Status = PaymentStatus.Failed,
-                    ErrorMessage = $"Payment processing failed: {ex.Message}",
+                    ErrorMessage = "Payment processing failed. Please try again later.",
                     ProcessedAt = DateTime.UtcNow
                 };
             }
+        
         }
 
         /// <summary>
@@ -219,12 +227,13 @@ namespace Business.Services.PaymentGateways
 
                     if (string.IsNullOrWhiteSpace(captureId))
                     {
+                        _logger.LogCritical("PayPal order {OrderId} was captured but the response has no capture id. Manual reconciliation required.", orderId);
                         return new PaymentResult
                         {
                             Success = false,
                             TransactionId = orderId,
                             Status = PaymentStatus.Failed,
-                            ErrorMessage = "PayPal capture completed but capture ID is missing from response. Cannot process refunds without capture ID.",
+                            ErrorMessage = "Payment could not be confirmed. Please contact support.",
                             ProcessedAt = DateTime.UtcNow,
                             AdditionalInfo = $"PayPal Order: {orderId}, Status: {captureResponse.Status}"
                         };
@@ -254,24 +263,29 @@ namespace Business.Services.PaymentGateways
             }
             catch (HttpRequestException ex)
             {
+                _logger.LogError(ex, "PayPal API call failed while capturing order {OrderId}", orderId);
+
                 return new PaymentResult
                 {
                     Success = false,
                     Status = PaymentStatus.Failed,
-                    ErrorMessage = $"PayPal capture API error: {ex.Message}",
+                    ErrorMessage = "The payment provider could not be reached. Please try again later.",
                     ProcessedAt = DateTime.UtcNow
                 };
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Unexpected error while capturing PayPal order {OrderId}", orderId);
+                
                 return new PaymentResult
                 {
                     Success = false,
                     Status = PaymentStatus.Failed,
-                    ErrorMessage = $"PayPal capture failed: {ex.Message}",
+                    ErrorMessage = "Payment processing failed. Please try again later.",
                     ProcessedAt = DateTime.UtcNow
                 };
             }
+        
         }
 
         /// <summary>
@@ -336,26 +350,32 @@ namespace Business.Services.PaymentGateways
             }
             catch (HttpRequestException ex)
             {
+              
+                _logger.LogError(ex, "PayPal API call failed during refund creation for transaction {TransactionId}", request.TransactionId);
                 return new RefundResult
                 {
                     Success = false,
                     TransactionId = request.TransactionId,
                     Status = RefundStatus.Failed,
-                    ErrorMessage = $"PayPal API error: {ex.Message}",
+                    ErrorMessage = "The refund provider could not be reached. Please try again later.",
                     ProcessedAt = DateTime.UtcNow
                 };
             }
             catch (Exception ex)
             {
+               
+                _logger.LogError(ex, "Unexpected error during PayPal refund creation for transaction {TransactionId}", request.TransactionId);
                 return new RefundResult
                 {
                     Success = false,
                     TransactionId = request.TransactionId,
                     Status = RefundStatus.Failed,
-                    ErrorMessage = $"Refund processing failed: {ex.Message}",
+                    ErrorMessage = "Refund processing failed. Please try again later.",
                     ProcessedAt = DateTime.UtcNow
                 };
             }
+
+       
         }
 
         /// <summary>
@@ -394,13 +414,12 @@ namespace Business.Services.PaymentGateways
                     webhook_event = JsonSerializer.Deserialize<JsonElement>(payload)
                 };
 
-                // If webhook ID is not configured, cannot verify (fallback to signature presence check only)
+             
                 if (string.IsNullOrEmpty(_options.WebhookId))
                 {
-                    // Log warning: webhook verification skipped due to missing configuration
-                    return !string.IsNullOrEmpty(signature);
+                    _logger.LogError("PayPal WebhookId is not configured. Rejecting webhook because it cannot be verified.");
+                    return false;
                 }
-
                 var request = new HttpRequestMessage(HttpMethod.Post, "/v1/notifications/verify-webhook-signature");
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
                 request.Content = new StringContent(
@@ -436,40 +455,7 @@ namespace Business.Services.PaymentGateways
         /// using client credentials grant type with ClientId and ClientSecret.
         /// </remarks>
         /// <exception cref="InvalidOperationException">Thrown when token request fails or returns invalid response</exception>
-        //private async Task EnsureAccessToken();
-        //{
-        //    //// Check if token is still valid (with 5-minute buffer);
-        //    //if (!string.IsNullOrEmpty(_accessToken) && DateTime.UtcNow < _tokenExpiry.AddMinutes(-5));
-        //    //    return;
-
-        //    if (!string.IsNullOrEmpty(_accessToken) && DateTime.UtcNow < _tokenExpiry.Subtract(TimeSpan.FromMinutes(5)));
-
-        //        return;
-
-        //   // Get new access token
-        //   var authString = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{_options.ClientId}:{_options.ClientSecret}"));
-        //    var request = new HttpRequestMessage(HttpMethod.Post, "/v1/oauth2/token");
-        //    request.Headers.Authorization = new AuthenticationHeaderValue("Basic", authString);
-        //    request.Content = new StringContent("grant_type=client_credentials", Encoding.UTF8, "application/x-www-form-urlencoded");
-        //    var response = await _httpClient.SendAsync(request);
-        //    if (!response.IsSuccessStatusCode);
-        //    {
-        //        var errorContent = await response.Content.ReadAsStringAsync();
-        //        throw new InvalidOperationException(
-        //            $"Failed to obtain PayPal access token. Status: {response.StatusCode}, Error: {errorContent}");
-        //    }
-           
-        //    var responseBody = await response.Content.ReadAsStringAsync();
-        //    var tokenResponse = JsonSerializer.Deserialize<PayPalTokenResponse>(
-        //        responseBody,
-        //        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-        //    if (tokenResponse == null || string.IsNullOrEmpty(tokenResponse.AccessToken));
-        //        throw new InvalidOperationException(
-        //            $"Failed to obtain PayPal access token - empty token response. Response body: {responseBody}");
-        //    _accessToken = tokenResponse.AccessToken;
-        //    _tokenExpiry = DateTime.UtcNow.AddSeconds(tokenResponse.ExpiresIn);
-        //}
-
+     
         private readonly SemaphoreSlim _tokenLock = new SemaphoreSlim(1, 1);
         private async Task EnsureAccessToken()
         {

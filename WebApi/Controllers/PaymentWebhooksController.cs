@@ -78,10 +78,13 @@ namespace WebApi.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error processing Stripe webhook");
-                var error = new Error("E_WEBHOOK_STRIPE", ex.Message);
+                _logger.LogError(ex, "Stripe webhook processing failed");   
+                var error = new Error("E_WEBHOOK_STRIPE", "Webhook could not be processed.");
+              
                 return StatusCode(500, ApiResponse<object>.FailureResponse("Failed to process Stripe webhook", new List<Error> { error }));
+                
             }
+         
         }
 
         [HttpPost("paypal")]
@@ -137,10 +140,11 @@ namespace WebApi.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error processing PayPal webhook");
-                var error = new Error("E_WEBHOOK_PAYPAL", ex.Message);
+                _logger.LogError(ex, "Stripe webhook processing failed");   // keep your existing log line if you already have one
+                var error = new Error("E_WEBHOOK_STRIPE", "Webhook could not be processed.");
                 return StatusCode(500, ApiResponse<object>.FailureResponse("Failed to process PayPal webhook", new List<Error> { error }));
             }
+       
         }
 
         private static string? ExtractJsonString(string payload, string propertyName)

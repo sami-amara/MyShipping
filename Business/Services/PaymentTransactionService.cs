@@ -1,5 +1,6 @@
 using AutoMapper;
 using Business.Contracts;
+using Business.Contracts.Exceptions;
 using Business.Contracts.Payments;
 using Business.DTOS;
 using Business.Payments.Gateway;
@@ -10,13 +11,13 @@ using Business.Rules;
 using DataAccessLayer.Contracts;
 using DataAccessLayer.Model;
 using Domains;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Text.Json;
 using System.Threading.Tasks;
-
 namespace Business.Services
 {
     /// <summary>
@@ -31,9 +32,9 @@ namespace Business.Services
         private readonly IGenericRepository<TbPaymentWebhookEvent> _webhookEventRepository;
         private readonly IMapper _mapper;
         private readonly ICurrentUser _currentUser;
-        //private readonly IUserService _userService;
+      
         private readonly IPaymentGatewayFactory _paymentGatewayFactory;
-
+        readonly ILogger<PaymentTransactionService> _logger;
         public PaymentTransactionService(
             IGenericRepository<TbPaymentTransaction> repository,
             IGenericRepository<TbPaymentMethod> paymentMethodRepository,
@@ -41,7 +42,7 @@ namespace Business.Services
             IGenericRepository<TbPaymentWebhookEvent> webhookEventRepository,
             IMapper mapper,
             ICurrentUser currentUser,
-            IPaymentGatewayFactory paymentGatewayFactory) : base(repository, mapper, currentUser)
+            IPaymentGatewayFactory paymentGatewayFactory, ILogger<PaymentTransactionService> logger) : base(repository, mapper, currentUser)
         {
             _repository = repository;
             _paymentMethodRepository = paymentMethodRepository;
@@ -50,6 +51,7 @@ namespace Business.Services
             _mapper = mapper;
             _currentUser = currentUser;
             _paymentGatewayFactory = paymentGatewayFactory;
+            _logger = logger;
         }
 
         #region Private Helper Methods
@@ -170,17 +172,19 @@ namespace Business.Services
         /// <summary>
         /// Creates a standardized exception result
         /// </summary>
+
         private PaymentOrchestrationResult CreateExceptionResult(Exception ex, string context)
         {
+            _logger.LogError(ex, "Payment operation failed while {Context}", context);
+
             return new PaymentOrchestrationResult
             {
                 Success = false,
                 StatusCode = 500,
-                Error = $"An error occurred while {context}",
-                Details = ex.Message
+                Error = $"An error occurred while {context}"
+                // Details intentionally omitted: exception text must never leave the server
             };
         }
-
         #endregion
 
         public async Task<PaymentOrchestrationResult> CreateOrderAsync(PaymentOrderRequest request)
@@ -568,12 +572,10 @@ namespace Business.Services
             var shipment = await _shipmentRepository.GetById(shipmentId);
             if (shipment == null)
                 throw new ArgumentException($"Shipment with ID {shipmentId} not found");
-
             // Check every business rule BEFORE any money moves.
             var ruleError = ShipmentPaymentRules.ValidateCanRefund(shipment.IsPaid, shipment.CurrentState);
             if (ruleError != null)
-                throw new InvalidOperationException(ruleError);
-
+                throw new BusinessRuleException(ruleError);
 
             // Get payment transaction
             var transactions = await _repository.GetList(
@@ -585,23 +587,26 @@ namespace Business.Services
                 pt => pt.Shipment!);
             var transaction = transactions.FirstOrDefault();
             if (transaction == null)
-                throw new InvalidOperationException("No payment transaction found for this shipment");
-          
+                throw new BusinessRuleException("No payment transaction found for this shipment");
+
             if (transaction.TransactionStatus == (int)PaymentTransactionStatus.Refunded)
-                throw new InvalidOperationException("This payment has already been refunded");
+                throw new BusinessRuleException("This payment has already been refunded");
             if (transaction.TransactionStatus != (int)PaymentTransactionStatus.Completed)
-                throw new InvalidOperationException("Only completed payments can be refunded");
+                throw new BusinessRuleException("Only completed payments can be refunded");
             if (string.IsNullOrWhiteSpace(transaction.TransactionReference))
-                throw new InvalidOperationException("Missing transaction reference for refund");
+                throw new BusinessRuleException("Missing transaction reference for refund");
+
             // Determine provider name (default to "PayPal" for backward compatibility);
-            var providerName = !string.IsNullOrWhiteSpace(transaction.ProviderName) 
-                ? transaction.ProviderName 
+            var providerName = !string.IsNullOrWhiteSpace(transaction.ProviderName)
+                ? transaction.ProviderName
                 : "PayPal"; // Legacy transactions may not have ProviderName set
 
             // Get appropriate payment gateway using provider name (not payment method name);
             var gateway = await _paymentGatewayFactory.GetGatewayByNameAsync(providerName);
             if (gateway == null)
+                // Configuration problem: not for the user's eyes, so it stays a plain InvalidOperationException.
                 throw new InvalidOperationException($"{providerName} gateway is not configured");
+
             // Build refund request
             var refundRequest = new RefundRequest
             {
@@ -615,7 +620,13 @@ namespace Business.Services
             // Process refund through gateway
             var refundResult = await gateway.ProcessRefund(refundRequest);
             if (!refundResult.Success)
-                throw new InvalidOperationException(refundResult.ErrorMessage ?? $"{providerName} refund failed");
+            {
+                // The provider's text can contain internal details, so it goes to the log only.
+                _logger.LogError("{Provider} refund failed for shipment {ShipmentId}: {ProviderError}",
+                    providerName, shipmentId, refundResult.ErrorMessage);
+                throw new InvalidOperationException("The payment provider could not complete the refund.");
+            }
+         
             // Update transaction record
             var refundTimestamp = DateTime.UtcNow;
             transaction.TransactionStatus = (int)PaymentTransactionStatus.Refunded;

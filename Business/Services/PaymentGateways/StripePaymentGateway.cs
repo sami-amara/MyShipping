@@ -9,6 +9,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using Business.Payments.Stripe;
 using Business.Contracts.Payments;
+using Microsoft.Extensions.Logging;
+
+
 
 namespace Business.Services.PaymentGateways
 {
@@ -20,11 +23,11 @@ namespace Business.Services.PaymentGateways
     {
         private readonly StripeClient _client;
         private readonly StripeOptions _options;
-
-        public StripePaymentGateway(IOptions<PaymentGatewayOptions> options)
+        private readonly ILogger<StripePaymentGateway> _logger;
+        public StripePaymentGateway(IOptions<PaymentGatewayOptions> options, ILogger<StripePaymentGateway> logger)
         {
             _options = options.Value.Stripe;
-
+            _logger = logger;
             if (string.IsNullOrEmpty(_options.SecretKey))
                 throw new InvalidOperationException("Stripe SecretKey is not configured");
             // Initialize Stripe client with secret key
@@ -92,31 +95,35 @@ namespace Business.Services.PaymentGateways
             }
             catch (StripeException ex)
             {
+                _logger.LogError(ex, "Stripe charge failed. Code {StripeCode}", ex.StripeError?.Code);
                 return new PaymentResult
                 {
                     Success = false,
                     TransactionId = string.Empty,
                     Status = PaymentStatus.Failed,
-                    ErrorMessage = ex.Message,
+                    ErrorMessage = StripeErrorText.ForCustomer(ex),   // was ex.Message
                     ErrorCode = ex.StripeError?.Code,
                     ProcessedAt = DateTime.UtcNow,
                     AmountCharged = 0,
                     Currency = request.Currency
                 };
             }
+           
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Unexpected error while charging through Stripe");
                 return new PaymentResult
                 {
                     Success = false,
                     TransactionId = string.Empty,
                     Status = PaymentStatus.Failed,
-                    ErrorMessage = $"Payment processing failed: {ex.Message}",
+                    ErrorMessage = "Payment processing failed. Please try again later.",   
                     ProcessedAt = DateTime.UtcNow,
                     AmountCharged = 0,
                     Currency = request.Currency
                 };
             }
+     
         }
 
         public async Task<RefundResult> ProcessRefund(RefundRequest request)
@@ -156,19 +163,24 @@ namespace Business.Services.PaymentGateways
                 }
                 else
                 {
-                    // Unknown ID format
+                    // Unknown ID format — log internal details, return generic message
+                    _logger.LogWarning(
+                        "Invalid Stripe transaction ID format: {TransactionId}. Expected 'pi_xxx' (PaymentIntent) or 'ch_xxx' (Charge).",
+                        request.TransactionId);
+
                     return new RefundResult
                     {
                         Success = false,
                         RefundId = string.Empty,
                         TransactionId = request.TransactionId,
                         Status = RefundStatus.Failed,
-                        ErrorMessage = $"Invalid Stripe transaction ID format: {request.TransactionId}. Expected 'pi_xxx' (PaymentIntent) or 'ch_xxx' (Charge).",
+                        ErrorMessage = "Invalid transaction reference.",
                         ProcessedAt = DateTime.UtcNow,
                         AmountRefunded = 0
                     };
                 }
 
+             
                 // If partial refund, specify amount
                 if (request.Type == RefundType.Partial && request.Amount.HasValue)
                 {
@@ -189,13 +201,17 @@ namespace Business.Services.PaymentGateways
             }
             catch (StripeException ex)
             {
+                _logger.LogError(ex, "Stripe refund failed for {TransactionId}", request.TransactionId);
                 return new RefundResult
                 {
+
+
+
                     Success = false,
                     RefundId = string.Empty,
                     TransactionId = request.TransactionId,
                     Status = RefundStatus.Failed,
-                    ErrorMessage = ex.Message,
+                    ErrorMessage = StripeErrorText.ForCustomer(ex),
                     ErrorCode = ex.StripeError?.Code,
                     ProcessedAt = DateTime.UtcNow,
                     AmountRefunded = 0
@@ -203,17 +219,19 @@ namespace Business.Services.PaymentGateways
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Unexpected error while refunding {TransactionId} through Stripe", request.TransactionId);
                 return new RefundResult
                 {
                     Success = false,
                     RefundId = string.Empty,
                     TransactionId = request.TransactionId,
                     Status = RefundStatus.Failed,
-                    ErrorMessage = $"Refund processing failed: {ex.Message}",
+                    ErrorMessage = "Refund processing failed. Please try again later.",
                     ProcessedAt = DateTime.UtcNow,
                     AmountRefunded = 0
                 };
             }
+           
         }
 
         public Task<bool> ValidateWebhook(string payload, string signature)
@@ -232,18 +250,20 @@ namespace Business.Services.PaymentGateways
                     _options.WebhookSecret,
                     throwOnApiVersionMismatch: false
                 );
+
                 return Task.FromResult(stripeEvent != null);
             }
-            catch (StripeException)
+            catch (StripeException ex)
             {
+                _logger.LogWarning(ex, "Stripe webhook signature validation failed");
                 return Task.FromResult(false);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Unexpected error while validating Stripe webhook");
                 return Task.FromResult(false);
             }
         }
-
         #region Helper Methods
 
         /// <summary>
@@ -334,22 +354,26 @@ namespace Business.Services.PaymentGateways
             }
             catch (StripeException ex)
             {
+                _logger.LogError(ex, "Stripe PaymentIntent creation failed for shipment {ShipmentId}. Code {StripeCode}",shipmentId, ex.StripeError?.Code);
+                
                 return new StripeIntentResult
                 {
                     Success = false,
-                    Error = ex.StripeError?.Message ?? "Stripe error occurred",
-                    Details = ex.Message
+                    Error = StripeErrorText.ForCustomer(ex)
                 };
             }
+           
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Unexpected error creating PaymentIntent for shipment {ShipmentId}", shipmentId);
                 return new StripeIntentResult
                 {
                     Success = false,
-                    Error = "An error occurred while creating payment intent",
-                    Details = ex.Message
+                    Error = "An error occurred while creating payment intent"
                 };
             }
+          
+         
         }
 
         /// <summary>
@@ -375,8 +399,8 @@ namespace Business.Services.PaymentGateways
                 }
 
                 if (!paymentIntent.Metadata.TryGetValue("shipmentId", out var intentShipmentId)
-    || !Guid.TryParse(intentShipmentId, out var intentShipment)
-    || intentShipment != shipmentId)
+                    || !Guid.TryParse(intentShipmentId, out var intentShipment)
+                    || intentShipment != shipmentId)
                 {
                     return new PaymentResult
                     {
@@ -398,12 +422,13 @@ namespace Business.Services.PaymentGateways
                     AmountCharged = paymentIntent.Amount / 100m, // Convert from cents
                     Currency = paymentIntent.Currency.ToUpper(),
                     Message = "Payment captured successfully",
-                    AdditionalInfo = $"Stripe PaymentIntent: {paymentIntent.Id}"
+                    //AdditionalInfo = $"Stripe PaymentIntent: {paymentIntent.Id}"
                 };
             }
             //New added
             catch (StripeException ex) when (ex.StripeError?.Code == "resource_missing")
             {
+                _logger.LogWarning(ex, "Stripe PaymentIntent {PaymentIntentId} not found during capture", paymentIntentId);
                 return new PaymentResult
                 {
                     Success = false,
@@ -415,28 +440,32 @@ namespace Business.Services.PaymentGateways
             }
             catch (StripeException ex)
             {
+                _logger.LogError(ex, "Stripe capture failed for {PaymentIntentId}. Code {StripeCode}",paymentIntentId, ex.StripeError?.Code);
+                
                 return new PaymentResult
                 {
                     Success = false,
                     TransactionId = paymentIntentId,
                     Status = PaymentStatus.Failed,
-                    ErrorMessage = ex.StripeError?.Message ?? "Stripe error occurred",
-                    AdditionalInfo = ex.Message,
+                    ErrorMessage = StripeErrorText.ForCustomer(ex),
                     StatusCode = 500
                 };
             }
+          
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Unexpected error capturing {PaymentIntentId}", paymentIntentId);
                 return new PaymentResult
                 {
                     Success = false,
                     TransactionId = paymentIntentId,
                     Status = PaymentStatus.Failed,
                     ErrorMessage = "An error occurred while capturing payment",
-                    AdditionalInfo = ex.Message,
                     StatusCode = 500
                 };
             }
+         
+     
         }
 
         #endregion

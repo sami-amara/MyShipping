@@ -1,6 +1,7 @@
 using Business.Configuration;
 using Business.Constants;
 using Business.Contracts;
+using Business.Contracts.Exceptions;
 using Business.Contracts.Logging;
 using Business.Contracts.Payments;
 using Business.Contracts.Shipment;
@@ -205,33 +206,31 @@ namespace WebApi.Controllers
             catch (ArgumentException ex)
             {
                 _securityLogger.LogBusinessRuleRejected(
-                SecurityEventTypes.RefundRejected,
-                _currentUser.GetLoggedInUser().ToString(),
-                User.FindFirst(ClaimTypes.Email)?.Value,
-                request.ShipmentId,
-                ex.Message,
-                HttpContext.Request.Path);
-                return NotFound(new { error = ex.Message });
-           
-
+                    SecurityEventTypes.RefundRejected,
+                    _currentUser.GetLoggedInUser().ToString(),
+                    User.FindFirst(ClaimTypes.Email)?.Value,
+                    request.ShipmentId,
+                    ex.Message,
+                    HttpContext.Request.Path);
+                return NotFound(new { error = "Shipment not found" });   // the detail stays in the audit log
             }
-            catch (InvalidOperationException ex)
+            catch (BusinessRuleException ex)
             {
                 _securityLogger.LogBusinessRuleRejected(
-               SecurityEventTypes.RefundRejected,
-               _currentUser.GetLoggedInUser().ToString(),
-               User.FindFirst(ClaimTypes.Email)?.Value,
-               request.ShipmentId,
-               ex.Message,
-               HttpContext.Request.Path);
+                    SecurityEventTypes.RefundRejected,
+                    _currentUser.GetLoggedInUser().ToString(),
+                    User.FindFirst(ClaimTypes.Email)?.Value,
+                    request.ShipmentId,
+                    ex.Message,
+                    HttpContext.Request.Path);
                 return BadRequest(new { error = ex.Message });
-
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Refund FAILED at the payment gateway for shipment {ShipmentId}", request.ShipmentId);
                 return Generic500("An error occurred while refunding the payment");
             }
+         
 
             // STEP 2: update the shipment status. If this fails the money is ALREADY refunded,
             // so we must not hide it: log it loudly and tell the admin exactly what state we are in.
@@ -414,13 +413,13 @@ namespace WebApi.Controllers
                 _logger.LogError("{Operation} failed: {Error}. Details: {Details}", operation, result.Error, result.Details);
                 return StatusCode(500, new { error = result.Error });
             }
-
             return code switch
             {
                 404 => NotFound(new { error = result.Error }),
-                400 => BadRequest(new { error = result.Error, status = result.Status, details = result.Details }),
-                _ => StatusCode(code, new { error = result.Error, details = result.Details })
+                400 => BadRequest(new { error = result.Error, status = result.Status }),
+                _ => StatusCode(code, new { error = result.Error })
             };
+           
         }
 
         private ObjectResult Generic500(string message) => StatusCode(500, new { error = message });

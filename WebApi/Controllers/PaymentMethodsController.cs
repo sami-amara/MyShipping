@@ -102,10 +102,11 @@ namespace WebApi.Controllers
                 var totalAmount = await _paymentMethods.CalculateTotalWithCommission(request.PaymentMethodId, request.ShippingRate);
                 return Ok(ApiResponse<decimal>.SuccessResponse(totalAmount));
             }
-            catch (ArgumentException ex)
+            catch (ArgumentException)
             {
-                var error = new Error("E003", ex.Message);
-                return NotFound(ApiResponse<decimal>.FailureResponse(ex.Message, new List<Error> { error }));
+                const string message = "Payment method not found";
+                var error = new Error("E003", message);
+                return NotFound(ApiResponse<decimal>.FailureResponse(message, new List<Error> { error }));
             }
             catch (DataAccessExceptions)
             {
