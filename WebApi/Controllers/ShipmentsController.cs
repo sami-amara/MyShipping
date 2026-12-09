@@ -1,5 +1,6 @@
 ﻿using Business.Constants;
 using Business.Contracts;
+using Business.Contracts.Exceptions;
 using Business.Contracts.Shipment;
 using Business.DTOS;
 using Business.Services.Shipment.ManageShipmentsState;
@@ -339,12 +340,13 @@ namespace WebApi.Controllers
                 // Not the owner. Already written to the Security Audit log by the service.
                 return NotFound(ApiResponse<object>.FailureResponse("Shipment not found"));
             }
-            catch (InvalidOperationException invOpEx)
+            catch (BusinessRuleException ex)
             {
-                // Business rule from the state handler, e.g. "must be paid before it can be approved".
-                _logger.LogWarning(invOpEx, "Business rule violation for shipment {Id} -> {Target}", dto.Id, target);
-                return BadRequest(ApiResponse<object>.FailureResponse(invOpEx.Message));
+                // A business rule from the handler, e.g. "must be paid before it can be approved".
+                _logger.LogWarning("Business rule violation for shipment {Id} -> {Target}: {Reason}", dto.Id, target, ex.Message);
+                return BadRequest(ApiResponse<object>.FailureResponse(ex.Message));
             }
+          
         }
 
         private ObjectResult Failure500()

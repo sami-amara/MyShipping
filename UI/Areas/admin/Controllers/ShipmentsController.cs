@@ -434,34 +434,6 @@ namespace UI.Areas.admin.Controllers
             }
         }
 
-        /// <summary>
-        /// TEST ACTION: Deliberately throws an unhandled exception to test ExceptionLoggingFilter.
-        /// This action does NOT catch the exception, allowing it to bubble to the global filter.
-        /// Route: /admin/shipments/test-exception
-        /// Comment this out after testing!
-        /// </summary>
-        [HttpGet]
-        //[Route("test-exception")]
-        //[AllowAnonymous]  // Allow anonymous access for testing
-        public IActionResult TestException()
-        {
-            // This exception is NOT caught by any try-catch in this action
-            // It will bubble up to ExceptionLoggingFilter for logging
-            throw new InvalidOperationException(
-                "🧪 TEST: This is a deliberate unhandled exception to verify ExceptionLoggingFilter is working. " +
-                "You should see this logged in the database and log files.SAMI " +
-                "Remove this action after testing.");
-        }
-
-        [HttpGet]
-        [AllowAnonymous] // allow anonymous access for testing
-        public IActionResult TestSecurityException()
-        {
-            // This simulates a deliberate security-related failure
-            throw new UnauthorizedAccessException(
-                "🧪 TEST SECURITY EXCEPTION: Unauthorized access attempt detected. " +
-                "This should be logged into security.txt and the database, " +
-                "but not into app.txt as a normal exception.");
-        }
+  
     }
 }

@@ -1,6 +1,7 @@
 
 using Business.Constants;
 using Business.Contracts;
+using Business.Contracts.Exceptions;
 using Business.Contracts.Payments;
 using Business.Contracts.Shipment;
 using Business.DTOS;
@@ -172,14 +173,15 @@ namespace WebApi.Controllers
 
                 return Ok(ApiResponse<PaymentTransactionDto>.SuccessResponse(transaction));
             }
-            catch (ArgumentException ex)
+            catch (ArgumentException)
             {
-                return BadRequest(Fail("E012", ex.Message));
+                return BadRequest(Fail("E012", "Shipment not found"));
             }
-            catch (InvalidOperationException ex)
+            catch (BusinessRuleException ex)
             {
                 return BadRequest(Fail("E013", ex.Message));
             }
+        
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error processing refund for transaction {TransactionId}", transactionId);
