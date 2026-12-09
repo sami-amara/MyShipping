@@ -30,8 +30,8 @@ namespace Business.Rules
                 return "Paid shipments cannot be deleted. Please cancel or refund the shipment instead.";
 
             if (state != (int)ShipmentStatusEnum.Created && state != (int)ShipmentStatusEnum.Updated)
-                return "Only newly created shipments can be deleted.";
-
+             
+                return "Only newly created or edited shipments can be deleted.";
             return null;
         }
         /// <summary>

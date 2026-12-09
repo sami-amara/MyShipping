@@ -1,4 +1,5 @@
 using Business.Contracts;
+using Business.Contracts.Exceptions;
 using Business.Contracts.Shipment;
 using Business.DTOS;
 using Business.Rules;
@@ -36,12 +37,12 @@ namespace Business.Services.Shipment.ManageShipmentsState
             // 1. Validate shipment exists
             var currentShipment = await _shipmentQuery.GetByIdAsync(shipment.Id);
             if (currentShipment == null)
-                throw new InvalidOperationException("Shipment not found.");
+                throw new BusinessRuleException("Shipment not found.");
 
             // 2. Business rule: only shipments that were physically out (Shipped or Delivered)
             var ruleError = ShipmentPaymentRules.ValidateCanReturn(currentShipment.CurrentState);
             if (ruleError != null)
-                throw new InvalidOperationException(ruleError);
+                throw new BusinessRuleException(ruleError);
 
             // 3. Record audit fields (ReturnedBy, ReturnedAt, ReturnReason)
             var userId = _currentUser.GetLoggedInUser();

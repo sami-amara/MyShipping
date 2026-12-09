@@ -1,4 +1,5 @@
 using Business.Contracts;
+using Business.Contracts.Exceptions;
 using Business.Contracts.Payments;
 using Business.Contracts.Shipment;
 using Business.DTOS;
@@ -40,12 +41,12 @@ namespace Business.Services.Shipment.ManageShipmentsState
             // 1. Validate shipment exists
             var currentShipment = await _shipmentQuery.GetByIdAsync(shipment.Id);
             if (currentShipment == null)
-                throw new InvalidOperationException("Shipment not found.");
+                throw new BusinessRuleException("Shipment not found.");
 
             // 2. Business rule, checked BEFORE any money moves (same principle as the refund fix)
             var ruleError = ShipmentPaymentRules.ValidateCanCancel(currentShipment.CurrentState);
             if (ruleError != null)
-                throw new InvalidOperationException(ruleError);
+                throw new BusinessRuleException(ruleError);
 
             // 3. If it was paid, automatically refund the payment through the gateway
             var reason = shipment.CancellationReason ?? "Shipment cancelled by user/admin";
