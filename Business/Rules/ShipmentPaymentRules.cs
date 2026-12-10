@@ -53,6 +53,23 @@ namespace Business.Rules
 
             return null;
         }
+        //public static string? ValidateCanRefund(bool isPaid, int state)
+        //{
+        //    if (state == (int)ShipmentStatusEnum.Refunded)
+        //        return "This shipment was already refunded";
+
+        //    if (!isPaid)
+        //        return "Only paid shipments can be refunded";
+
+        //    if (state is (int)ShipmentStatusEnum.Shipped
+        //        or (int)ShipmentStatusEnum.Delivered
+        //        or (int)ShipmentStatusEnum.Cancelled
+        //        or (int)ShipmentStatusEnum.Returned
+        //        or (int)ShipmentStatusEnum.Deleted)
+        //        return "Shipments that are shipped, delivered, or already closed cannot be refunded";
+
+        //    return null;
+        //}
         public static string? ValidateCanRefund(bool isPaid, int state)
         {
             if (state == (int)ShipmentStatusEnum.Refunded)
@@ -61,15 +78,15 @@ namespace Business.Rules
             if (!isPaid)
                 return "Only paid shipments can be refunded";
 
-            if (state is (int)ShipmentStatusEnum.Shipped
-                or (int)ShipmentStatusEnum.Delivered
-                or (int)ShipmentStatusEnum.Cancelled
-                or (int)ShipmentStatusEnum.Returned
-                or (int)ShipmentStatusEnum.Deleted)
-                return "Shipments that are shipped, delivered, or already closed cannot be refunded";
+            if (state is (int)ShipmentStatusEnum.Shipped or (int)ShipmentStatusEnum.Delivered)
+                return "Shipped or delivered shipments must be marked as returned before they can be refunded";
 
-            return null;
+            if (state is (int)ShipmentStatusEnum.Cancelled or (int)ShipmentStatusEnum.Deleted)
+                return "Cancelled or deleted shipments cannot be refunded";
+
+            return null;   // Created, Updated, Approved, ReadyForShipping and Returned are allowed
         }
+
         /// <summary>
         /// A shipment can be marked as returned only if it physically left the warehouse (Shipped or Delivered).
         /// </summary>

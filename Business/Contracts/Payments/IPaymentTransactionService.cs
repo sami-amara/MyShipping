@@ -252,5 +252,9 @@ namespace Business.Contracts.Payments
         /// <param name="transactionReference">Transaction reference from payment provider</param>
         /// <returns>PaymentTransactionDto if found; null otherwise</returns>
         Task<PaymentTransactionDto?> GetByTransactionReferenceAsync(string transactionReference);
+
+
+        Task<bool> IsRefundedAsync(Guid shipmentId);
+
     }
 }

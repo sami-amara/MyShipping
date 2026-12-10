@@ -639,9 +639,24 @@ namespace Business.Services
             transaction.UpdatedBy = _currentUser.GetLoggedInUser();
             transaction.UpdatedDate = refundTimestamp;
 
-            // Update transaction in database
-            await _repository.Update(transaction);
-          
+            
+           
+            try
+            {
+                var recorded = await _repository.Update(transaction);
+                if (!recorded)
+                    throw new InvalidOperationException("The payment transaction row was not found when saving the refund.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogCritical(ex,
+                    "REFUND_RECORD_MISMATCH: {Provider} refunded shipment {ShipmentId} (refund {RefundId}) but payment " +
+                    "transaction {TransactionId} could not be marked as Refunded. Fix the record manually. Do NOT refund again.",
+                    providerName, shipmentId, refundResult.RefundId, transaction.Id);
+                throw;
+            }
+
+
             var dto = _mapper.Map<PaymentTransactionDto>(transaction);
             dto.TransactionStatusName = GetStatusName(transaction.TransactionStatus);
             dto.PaymentMethodName = transaction.PaymentMethod?.MethodEname ?? transaction.PaymentMethod?.MethdAname;
@@ -1023,7 +1038,25 @@ namespace Business.Services
 
             return _mapper.Map<PaymentTransactionDto>(transaction);
         }
+
+        public async Task<bool> IsRefundedAsync(Guid shipmentId)
+        {
+            var transactions = await _repository.GetList(
+                pt => pt.ShipmentId == shipmentId,
+                pt => pt,
+                pt => pt.CreatedDate,
+                true);
+
+            var latest = transactions.FirstOrDefault();
+            return latest != null && latest.TransactionStatus == (int)PaymentTransactionStatus.Refunded;
+        }
+
+
     }
+
+
+
+
 
     /// <summary>
     /// Extension method for combining LINQ expressions with AND logic

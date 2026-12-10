@@ -27,7 +27,7 @@ namespace Business.Contracts
         Task<UserResultDto> UpdateUserAsync(string userId, UserDto userDto);
         Task<IdentityResult> ChangeUserRoleAsync(string userId, string newRole);
         Task<IdentityResult> ChangePasswordAsync(string email, string currentPassword, string newPassword);
-       // Task<Dictionary<Guid, string>> GetUserDisplayNamesAsync(IEnumerable<Guid?> userIds);
+      
         Task<bool> IsAccountUsableAsync(string userId);
     }
 }
