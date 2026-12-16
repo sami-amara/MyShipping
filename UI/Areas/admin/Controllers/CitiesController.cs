@@ -1,4 +1,5 @@
-﻿using Business.Contracts;
+﻿using Business.Constants;
+using Business.Contracts;
 using Business.DTOS;
 using Domains;
 using Microsoft.AspNetCore.Authorization;
@@ -7,9 +8,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.VisualBasic;
 using Microsoft.Win32;
 using Serilog;
+using System.Diagnostics.Metrics;
 using System.Security.Principal;
 using System.Threading.Tasks;
-using Business.Constants;
 using UI.Helpers;
 
 
@@ -45,7 +46,8 @@ namespace UI.Areas.admin.Controllers
             var city = new CityDto();
             if (Id != null)
             {
-                city = await _city.GetById((Guid)Id);
+                city = await _city.GetById(Id.Value);
+                if (city == null) return NotFound();
             }
             return View(city);
         }

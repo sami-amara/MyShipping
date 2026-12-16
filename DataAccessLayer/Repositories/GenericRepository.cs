@@ -37,39 +37,36 @@ namespace DataAccessLayer.Repositories
                 throw new DataAccessExceptions(ex, "Failed to get all data", _logger);
             }
         }
-        
-        //public async Task<T> GetById(Guid id)
-        //{
-        //    try
-        //    {
-        //        var result = await _dbSet.Where(a => a.Id == id).AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
-        //        if (result == null)
-        //        {
-        //            throw new DataAccessExceptions(new Exception("Entity not found"), "Error Occured While Getting Data By Id", _logger);
-        //        }
-        //        return result;
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        throw new DataAccessExceptions(ex, "Error Occured While Getting Data By Id", _logger);
-        //    }
-        //}
-        public async Task<T> GetById(Guid id)
+
+        public async Task<T?> GetById(Guid id)
         {
             try
             {
-                //var result = await _dbSet.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id).ConfigureAwait(false);
-                var result = await _dbSet.Where(a => a.Id == id).AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
-                return result ?? throw new DataAccessExceptions(
-                    new KeyNotFoundException($"{typeof(T).Name} '{id}' was not found"),
-                    "Error Occured While Getting Data By Id", _logger);
+                // "Not found" is a normal answer, not an error: return null and let the caller decide
+                // (API -> 404, rule -> message). Exceptions are reserved for real database failures.
+                return await _dbSet.Where(a => a.Id == id).AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
             }
-            catch (DataAccessExceptions) { throw; }   // already wrapped, do not wrap twice
             catch (Exception ex)
             {
                 throw new DataAccessExceptions(ex, "Error Occured While Getting Data By Id", _logger);
             }
         }
+        //public async Task<T> GetById(Guid id)
+        //{
+        //    try
+        //    {
+        //        //var result = await _dbSet.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id).ConfigureAwait(false);
+        //        var result = await _dbSet.Where(a => a.Id == id).AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
+        //        return result ?? throw new DataAccessExceptions(
+        //            new KeyNotFoundException($"{typeof(T).Name} '{id}' was not found"),
+        //            "Error Occured While Getting Data By Id", _logger);
+        //    }
+        //    catch (DataAccessExceptions) { throw; }   // already wrapped, do not wrap twice
+        //    catch (Exception ex)
+        //    {
+        //        throw new DataAccessExceptions(ex, "Error Occured While Getting Data By Id", _logger);
+        //    }
+        //}
         public async Task<(bool Success, Guid Id)> Add(T entity)
         {
             try
@@ -97,7 +94,7 @@ namespace DataAccessLayer.Repositories
 
             entity.CreatedDate = dbData.CreatedDate;
             entity.CreatedBy = dbData.CreatedBy;
-            //entity.UpdatedDate = DateTime.UtcNow;
+            entity.UpdatedDate = DateTime.UtcNow;
             entity.CurrentState = dbData.CurrentState;
 
             _context.Entry(dbData).CurrentValues.SetValues(entity);
@@ -106,29 +103,7 @@ namespace DataAccessLayer.Repositories
         }
 
       
-        //public async Task<bool> UpdateFields(Guid id, Action<T> updateAction)
-        //{
-        //    try
-        //    {
-        //        var dbData = await _dbSet.FirstOrDefaultAsync(d => d.Id == id).ConfigureAwait(false);
-        //        if (dbData == null)
-        //        {
-
-        //            throw new DataAccessExceptions(new Exception("Entity not found"), "Error Occured While Updating Data", _logger);
-        //        }
-        //        // Apply the update action to the entity
-
-        //        updateAction(dbData);
-        //        _context.Entry(dbData).State = Microsoft.EntityFrameworkCore.EntityState.Modified;
-        //        await _context.SaveChangesAsync().ConfigureAwait(false);
-        //        return true;
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        throw new DataAccessExceptions(ex, "Error Uccured While Updatin Data", _logger);
-        //    }
-        //}
-
+ 
         public async Task<bool> UpdateFields(Guid id, Action<T> updateAction)
         {
             try

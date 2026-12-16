@@ -1,11 +1,12 @@
-﻿using Business.Contracts;
+﻿using Business.Constants;
+using Business.Contracts;
 using Business.DTOS;
 using Domains;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using System.Diagnostics.Metrics;
 using System.Threading.Tasks;
-using Business.Constants;
 using UI.Helpers;
 
 
@@ -38,7 +39,9 @@ namespace UI.Areas.admin.Controllers
             var subscriptionPackage = new SubscriptionPackageDto();
             if (Id != null)
             {
-                subscriptionPackage = await _subscriptionPackage.GetById((Guid)Id);
+              
+                subscriptionPackage = await _subscriptionPackage.GetById(Id.Value);
+                if (subscriptionPackage == null) return NotFound();
             }
             return View(subscriptionPackage);
         }
