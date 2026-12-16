@@ -71,15 +71,15 @@ namespace WebApi.Services
             if (string.IsNullOrWhiteSpace(conn))
                 throw new Exception("Connection string 'ShippingConnection' is missing");
 
- 
+
 
             builder.Services.AddDbContext<ShippingContext>(options =>
                 options.UseSqlServer(conn)
                        .EnableSensitiveDataLogging(false)  // Disabled: too verbose in logs, security risk
                        .EnableDetailedErrors());
-                       
 
-            
+
+
             builder.Services.AddIdentityCore<ApplicationUser>(options =>
             {
                 options.Password.RequiredLength = 8;
@@ -110,7 +110,7 @@ namespace WebApi.Services
                 .PersistKeysToFileSystem(new DirectoryInfo(dpPath))
                 .SetApplicationName("MyShipping");
 
-         
+
 
             // 
             // ✅ JWT BEARER AUTHENTICATION ONLY (NO COOKIES!)
@@ -146,7 +146,7 @@ namespace WebApi.Services
 
                     options.Events = new JwtBearerEvents
                     {
-                      
+
                         OnAuthenticationFailed = ctx =>
                         {
                             ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
@@ -154,9 +154,16 @@ namespace WebApi.Services
                                 .LogDebug("JWT authentication failed: {Reason}", ctx.Exception.GetType().Name);
                             return Task.CompletedTask;
                         },
-                        OnTokenValidated = ctx =>
+                        //OnTokenValidated = ctx =>
+                        //{
+                        //    Console.WriteLine($"✅ JWT validated for: {ctx.Principal?.Identity?.Name}");
+                        //    return Task.CompletedTask;
+                        //},
+                        OnTokenValidated = context =>
                         {
-                            Console.WriteLine($"✅ JWT validated for: {ctx.Principal?.Identity?.Name}");
+                            var logger = context.HttpContext.RequestServices
+                                .GetRequiredService<ILoggerFactory>().CreateLogger("Jwt");
+                            logger.LogDebug("JWT validated for {Path}", context.HttpContext.Request.Path);
                             return Task.CompletedTask;
                         },
                         OnMessageReceived = context =>
@@ -173,12 +180,19 @@ namespace WebApi.Services
                             }
                             return Task.CompletedTask;
                         },
-                        OnChallenge = ctx =>
+                        OnChallenge = context =>
                         {
-                            // ✅ NEW: Log authentication challenges
-                            Console.WriteLine($"⚠️ JWT Challenge: {ctx.Error} - {ctx.ErrorDescription}");
+                            var logger = context.HttpContext.RequestServices
+                                .GetRequiredService<ILoggerFactory>().CreateLogger("Jwt");
+                            logger.LogDebug("JWT challenge: {Error}", context.AuthenticateFailure?.GetType().Name);
                             return Task.CompletedTask;
                         }
+                        //OnChallenge = ctx =>
+                        //{
+                        //    // ✅ NEW: Log authentication challenges
+                        //    Console.WriteLine($"⚠️ JWT Challenge: {ctx.Error} - {ctx.ErrorDescription}");
+                        //    return Task.CompletedTask;
+                        //}
                     };
                 });
 
@@ -224,24 +238,24 @@ namespace WebApi.Services
                 client.BaseAddress = new Uri(baseUrl);
             });
 
-            // ═══════════════════════════════════════════════════════════════
-            // Payment Gateway HttpClient Configuration
-            // ═══════════════════════════════════════════════════════════════
-            builder.Services.AddHttpClient("PayPal")
-                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-                {
-                    ServerCertificateCustomValidationCallback = 
-                        HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-                });
+            //// ═══════════════════════════════════════════════════════════════
+            //// Payment Gateway HttpClient Configuration
+            //// ═══════════════════════════════════════════════════════════════
+            //builder.Services.AddHttpClient("PayPal")
+            //    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            //     {
+            //         ServerCertificateCustomValidationCallback =
+            //            HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+            //     });
 
-            builder.Services.AddHttpClient("Stripe")
-                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-                {
-                    ServerCertificateCustomValidationCallback = 
-                        HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-                });
+            //builder.Services.AddHttpClient("Stripe")
+            //    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            //     {
+            //         ServerCertificateCustomValidationCallback =
+            //            HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+            //     });
 
-         
+
             builder.Services.Configure<PaymentGatewayOptions>(
                 configuration.GetSection("PaymentGateways"));
 
@@ -342,12 +356,7 @@ namespace WebApi.Services
             });
 
 
-            builder.Services.AddMvc(options => 
-            {
-                // ✅ Exception filter now from Business layer via ConfigureBusinessLogging()
-                options.Filters.AddService(typeof(ExceptionLoggingFilter));
-            });
-
+        
 
 
             // ═══════════════════════════════════════════════════════════════
@@ -400,6 +409,13 @@ namespace WebApi.Services
             // ═══════════════════════════════════════════════════════════════
             // Repository & Services
             // ═══════════════════════════════════════════════════════════════
+
+            builder.Services.AddMvc(options =>
+            {
+                // ✅ Exception filter now from Business layer via ConfigureBusinessLogging()
+                options.Filters.AddService(typeof(ExceptionLoggingFilter));
+            });
+
             builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
             builder.Services.AddScoped(typeof(IViewRepository<>), typeof(ViewRepository<>));
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -535,6 +551,7 @@ namespace WebApi.Services
                     fileSizeLimitBytes: 100_000_000,
                     rollOnFileSizeLimit: true,
                     outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}] [{Level:u3}] [{CorrelationId}] {Message:lj}{NewLine}{Exception}"
+
                 )
             );
 
@@ -550,7 +567,7 @@ namespace WebApi.Services
                     retainedFileCountLimit: 10,
                     fileSizeLimitBytes: 50_000_000,
                     rollOnFileSizeLimit: true,
-                    outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}] [{Level:u3}] {Message:lj}{NewLine}{Exception}"
+                    outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}] [{Level:u3}] [{CorrelationId}] {Message:lj}{NewLine}{Exception}"
                 )
             );
 
@@ -614,8 +631,6 @@ namespace WebApi.Services
             Log.Logger = loggerConfig.CreateLogger();
             builder.Host.UseSerilog();
         }
-
-
     }
 }
 
