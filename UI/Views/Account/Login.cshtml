@@ -65,7 +65,11 @@
                                 due to multiple failed login attempts.
                             </div>
                         }
-                        
+                        @if (ViewBag.ShowResendLink == true)
+                        {
+                            <a asp-action="ResendConfirmation" asp-route-email="@Model.Email">Resend confirmation email</a>
+                        }
+
                         <form asp-controller="Account" asp-action="Login" id="loginForm" method="post" role="form" class="pt-5" novalidate autocomplete="off">
                             <div class="form-group">
                                 <label for="Input_Email">Email</label>

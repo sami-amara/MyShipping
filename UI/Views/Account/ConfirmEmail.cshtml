@@ -1,0 +1,15 @@
+﻿@{
+    ViewData["Title"] = "Confirm email";
+}
+@if (ViewBag.Succeeded == true)
+{
+    <h2>Email confirmed</h2>
+    <p>Your email address is confirmed. You can now log in.</p>
+    <a asp-action="Login" class="btn btn-primary">Go to login</a>
+}
+else
+{
+    <h2>Confirmation failed</h2>
+    <p>This link is invalid or has expired.</p>
+    <a asp-action="ResendConfirmation" class="btn btn-primary">Send me a new link</a>
+}

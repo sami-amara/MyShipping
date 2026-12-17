@@ -7,6 +7,7 @@ using Business.Contracts.Shipment;
 using Business.Mapping;
 using Business.Services;
 using Business.Services.Logging;
+using Business.Services.Logging.Filters;
 using Business.Services.Shipment;
 using Business.Services.Shipment.ManageShipmentsState;
 using DataAccessLayer.Contracts;
@@ -74,20 +75,10 @@ namespace UI.Services
             // ═══════════════════════════════════════════════════════════════
             // Payment Gateway HttpClient Configuration
             // ═══════════════════════════════════════════════════════════════
-            builder.Services.AddHttpClient("PayPal")
-                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-                {
-                    ServerCertificateCustomValidationCallback = 
-                        HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-                });
 
-
-            builder.Services.AddHttpClient("Stripe")
-           .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-           {
-               ServerCertificateCustomValidationCallback =
-                   HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-           });
+            builder.Services.AddHttpClient("PayPal");
+            builder.Services.AddHttpClient("Stripe");
+         
 
             builder.Services.AddHttpContextAccessor();
 
@@ -187,9 +178,6 @@ namespace UI.Services
                             .Select(c => $"{c.Type}={c.Value.Substring(0, Math.Min(15, c.Value.Length))}")
                             .ToList();
 
-                        //logger?.LogInformation("🔐 OnSigningIn: Claims={Claims}",
-                        //    string.Join(", ", claims ?? new List<string>()));
-
                         logger?.LogDebug("🔐 OnSigningIn: Claims={Claims}",
                               string.Join(", ", claims ?? new List<string>()));
                         return Task.CompletedTask;
@@ -270,7 +258,7 @@ namespace UI.Services
                 };
             });
 
-
+       
 
             // ═══════════════════════════════════════════════════════════════
             // Rate Limiting
@@ -420,6 +408,12 @@ namespace UI.Services
             // ═══════════════════════════════════════════════════════════════
             // Repository & Unit of Work
             // ═══════════════════════════════════════════════════════════════
+            builder.Services.AddMvc(options =>
+            {
+                // ✅ Exception filter now from Business layer via ConfigureBusinessLogging()
+                options.Filters.AddService(typeof(ExceptionLoggingFilter));
+            });
+
             builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
             builder.Services.AddScoped(typeof(IViewRepository<>), typeof(ViewRepository<>));
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -493,7 +487,7 @@ namespace UI.Services
                 builder.Services.AddScoped<IEmailSender, EmailSenderService>();
 
 
-
+           
             builder.Services.AddScoped<AccountAuditService>();
             builder.Services.AddScoped<SecurityAuditService>();
             builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
@@ -505,10 +499,10 @@ namespace UI.Services
             builder.Services.AddScoped<ShippedShipment>();
             builder.Services.AddScoped<DelivredShipment>();
             builder.Services.AddScoped<RefundedShipment>();
-            builder.Services.AddScoped<ReturnedShipment>(); 
+            builder.Services.AddScoped<ReturnedShipment>();
+           
 
 
-    
 
 
             // ═══════════════════════════════════════════════════════════════
@@ -519,8 +513,7 @@ namespace UI.Services
 
             builder.Services.AddScoped<Business.Services.PaymentGateways.StripePaymentGateway>();
             builder.Services.AddScoped<Business.Services.PaymentGateways.PayPalPaymentGateway>();
-            builder.Services.AddScoped<IPaymentGatewayFactory, 
-            Business.Services.PaymentGateways.PaymentGatewayFactory>();
+            builder.Services.AddScoped<IPaymentGatewayFactory, Business.Services.PaymentGateways.PaymentGatewayFactory>();
 
 
             // ✅ Register all Business layer logging and security services
@@ -570,6 +563,7 @@ namespace UI.Services
                     fileSizeLimitBytes: 100_000_000,
                     rollOnFileSizeLimit: true,
                     outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}] [{Level:u3}] [{CorrelationId}] {Message:lj}{NewLine}{Exception}"
+
                 )
             );
 
@@ -585,7 +579,7 @@ namespace UI.Services
                     retainedFileCountLimit: 10,
                     fileSizeLimitBytes: 50_000_000,
                     rollOnFileSizeLimit: true,
-                    outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}] [{Level:u3}] {Message:lj}{NewLine}{Exception}"
+                    outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}] [{Level:u3}] [{CorrelationId}] {Message:lj}{NewLine}{Exception}"
                 )
             );
 

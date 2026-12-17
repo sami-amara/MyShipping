@@ -1,0 +1,14 @@
+﻿@{
+    ViewData["Title"] = "Resend confirmation email";
+}
+<h2>Resend confirmation email</h2>
+
+@if (TempData["SuccessMessage"] is string ok)
+{
+    <div class="alert alert-success">@ok</div>
+}
+
+<form asp-action="ResendConfirmation" method="post">
+    <input type="email" name="email" value="@ViewBag.Email" class="form-control" placeholder="Email" required />
+    <button type="submit" class="btn btn-primary mt-2">Send</button>
+</form>

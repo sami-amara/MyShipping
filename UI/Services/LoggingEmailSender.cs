@@ -1,4 +1,5 @@
 ﻿using Business.Contracts;
+using System.Net;
 
 namespace UI.Services
 {
@@ -15,7 +16,12 @@ namespace UI.Services
 
         public Task SendEmailAsync(string to, string subject, string body)
         {
-            _logger.LogWarning("📧 [DEV EMAIL] To: {To} | Subject: {Subject} | Body: {Body}", to, subject, body);
+
+            // using System.Net;
+            _logger.LogWarning("📧 [DEV EMAIL] To: {To} | Subject: {Subject} | Body: {Body}",
+                to, subject, WebUtility.HtmlDecode(body));
+
+            //_logger.LogWarning("📧 [DEV EMAIL] To: {To} | Subject: {Subject} | Body: {Body}", to, subject, body);
             return Task.CompletedTask;
         }
 
