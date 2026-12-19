@@ -181,39 +181,39 @@
 
 
 
-    // Connect to the SignalR AdminNotificationHub
-    const connection = new signalR.HubConnectionBuilder()
-        .withUrl("/adminNotificationHub") // must match the MapHub route in Program.cs
-        .build();
+    // // Connect to the SignalR AdminNotificationHub
+    // const connection = new signalR.HubConnectionBuilder()
+    //     .withUrl("/adminNotificationHub") // must match the MapHub route in Program.cs
+    //     .build();
 
-    // Listen for ShowAlert events from the server
-    connection.on("ShowAlert", function (alert) {
-        // Use your existing generic ShowAlert functions
-        // Severity mapping: danger -> error, warning -> warning, info -> info, success -> success
-        switch (alert.Severity?.toLowerCase()) {
-            case "danger":
-            case "error":
-                window.showAlert.Error(alert.Title, alert.Message);
-                break;
-            case "warning":
-                window.showAlert.Warning(alert.Title, alert.Message);
-                break;
-            case "info":
-                window.showAlert.Info(alert.Title, alert.Message);
-                break;
-            case "success":
-                window.showAlert.Success(alert.Title, alert.Message);
-                break;
-            default:
-                window.showAlert.Info(alert.Title, alert.Message);
-                break;
-        }
-    });
+    // // Listen for ShowAlert events from the server
+    // connection.on("ShowAlert", function (alert) {
+    //     // Use your existing generic ShowAlert functions
+    //     // Severity mapping: danger -> error, warning -> warning, info -> info, success -> success
+    //     switch (alert.Severity?.toLowerCase()) {
+    //         case "danger":
+    //         case "error":
+    //             window.showAlert.Error(alert.Title, alert.Message);
+    //             break;
+    //         case "warning":
+    //             window.showAlert.Warning(alert.Title, alert.Message);
+    //             break;
+    //         case "info":
+    //             window.showAlert.Info(alert.Title, alert.Message);
+    //             break;
+    //         case "success":
+    //             window.showAlert.Success(alert.Title, alert.Message);
+    //             break;
+    //         default:
+    //             window.showAlert.Info(alert.Title, alert.Message);
+    //             break;
+    //     }
+    // });
 
-    // Start the connection
-    connection.start()
-        .then(() => console.log("✅ Connected to AdminNotificationHub"))
-        .catch(err => console.error("❌ SignalR connection error:", err));
+    // // Start the connection
+    // connection.start()
+    //     .then(() => console.log("✅ Connected to AdminNotificationHub"))
+    //     .catch(err => console.error("❌ SignalR connection error:", err));
 
 })();
 
