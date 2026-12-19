@@ -9,7 +9,7 @@
 
     const SignalRClient = {
         connection: null,
-        hubUrl: 'https://localhost:7228/hubs/yourHub',  // ✅ Add /hubs/ prefix
+        hubUrl: 'https://localhost:7228/hubs/NotificationHub', // ✅ Add /hubs/ prefix
         isConnecting: false,
         reconnectAttempts: 0,
         maxReconnectAttempts: 5,
@@ -20,28 +20,28 @@
         // ═══════════════════════════════════════════════════════════
         getAccessToken: async function () {
             try {
-                //console.log('🔍 Fetching AccessToken for SignalR...');
+                console.log('🔍 Fetching AccessToken for SignalR...');
 
                 const response = await fetch('/Account/GetAccessToken', {
                     credentials: 'include'
                 });
 
                 if (!response.ok) {
-                    //console.error('❌ Failed to get AccessToken:', response.status);
+                    console.error('❌ Failed to get AccessToken:', response.status);
                     return null;
                 }
 
                 const data = await response.json();
 
                 if (data && data.token) {
-                    //console.log('✅ AccessToken retrieved:', data.token.substring(0, 20) + '...');
+                    console.log('✅ AccessToken retrieved:', data.token.substring(0, 20) + '...');
                     return data.token;
                 }
 
-                //console.error('❌ No token in response:', data);
+                console.error('❌ No token in response:', data);
                 return null;
             } catch (error) {
-                //console.error('❌ Error getting AccessToken:', error);
+                console.error('❌ Error getting AccessToken:', error);
                 return null;
             }
         },
@@ -137,7 +137,7 @@
                 return true;
 
             } catch (error) {
-               /* console.error('❌ SignalR connection error:', error);*/
+                console.error('❌ SignalR connection error:', error);
                 this.isConnecting = false;
                 await this.handleConnectionError(error);
                 return false;

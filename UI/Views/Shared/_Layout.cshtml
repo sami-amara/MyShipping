@@ -56,8 +56,7 @@
     @* Page-specific styles *@
     @await RenderSectionAsync("Styles", required: false)
 
-    @* <!-- RTL CSS -->
-    <script src="~/assets/js/jquery-3.4.1.min.js"></script> *@
+    
 </head>
 <body>
     <!-- Main Wrapper Start -->
@@ -254,7 +253,8 @@
     <!-- End scroll top -->
             @Html.AntiForgeryToken()
 
-       <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+ @*    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script> *@
+    <script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
     <script src="~/shared/js/signalr-client.js"></script>
     
     <!-- jQuery (single include, required by plugins below) -->
@@ -306,8 +306,7 @@
     <!-- Code injected by live-server -->
 
 
-
-    await Html.PartialAsync("_ClientResourceScripts")
+    @await Html.PartialAsync("_ClientResourceScripts")
 
     <script src="~/App/Shared/showAlert.js"></script>
     <script src="~/js/site-view-bridges.js" asp-append-version="true"></script>

@@ -56,7 +56,7 @@ namespace UI
             }
 
 
-            app.UseMiddleware<SerilogContextMiddleware>();
+            //app.UseMiddleware<SerilogContextMiddleware>();
 
             // ═══════════════════════════════════════════════════════════════
             // ✅ MIDDLEWARE ORDER - CRITICAL!
@@ -87,6 +87,7 @@ namespace UI
                             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
                             "img-src 'self' data: https:; " +
                             "font-src 'self' data: https://fonts.gstatic.com; " +
+                            "connect-src 'self' https://localhost:7228 wss://localhost:7228 https://www.paypal.com https://www.sandbox.paypal.com https://api.stripe.com; " +
                             "connect-src 'self' https://localhost:7228 https://www.paypal.com https://www.sandbox.paypal.com https://api.stripe.com; " +
                             "frame-src 'self' https://www.paypal.com https://www.sandbox.paypal.com https://js.stripe.com; " +
                             "child-src 'self' https://www.paypal.com https://www.sandbox.paypal.com; " +
@@ -121,10 +122,7 @@ namespace UI
                 name: "default",
                 pattern: "{controller=Home}/{action=Index}/{id?}");
 
-           
-
-
-
+          
             // Database migration
             using (var scope = app.Services.CreateScope())
             {
@@ -136,9 +134,6 @@ namespace UI
                 await IdentitySeeder.SeedAsync(scope.ServiceProvider, app.Configuration, app.Logger);
 
             }
-
-
-
             await app.RunAsync();
         }
     }

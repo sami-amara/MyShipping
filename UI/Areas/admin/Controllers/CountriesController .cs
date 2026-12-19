@@ -47,7 +47,7 @@ namespace UI.Areas.admin.Controllers
             var country = new CountryDto();
             if (Id != null)
             {
-                //country = await _country.GetById((Guid)Id);
+               
                 country = await _country.GetById(Id.Value);
                 if (country == null) return NotFound();
             }
