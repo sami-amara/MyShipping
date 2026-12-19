@@ -41,6 +41,7 @@ namespace WebApi.Services
         private readonly ISecurityEventLogger _securityEventLogger;
         private readonly IEmailSender _emailSender;
         private readonly AccountAuditService _auditService;
+        private readonly IPasswordHasher<ApplicationUser> _passwordHasher;
         public UserService(
             UserManager<ApplicationUser> userManager,
             SignInManager<ApplicationUser> signInManager,
@@ -49,7 +50,8 @@ namespace WebApi.Services
             ILogger<UserService> logger,
             ISecurityEventLogger securityEventLogger,
             IEmailSender emailSender, 
-            AccountAuditService accountAuditService)
+            AccountAuditService accountAuditService,
+            IPasswordHasher<ApplicationUser> passwordHasher)
         {
             _userManager = userManager;
             _signInManager = signInManager;
@@ -59,6 +61,7 @@ namespace WebApi.Services
             _securityEventLogger = securityEventLogger;
             _emailSender = emailSender;
             _auditService = accountAuditService;
+            _passwordHasher = passwordHasher;
         }
 
         // ═══════════════════════════════════════════════════════════════
@@ -70,10 +73,14 @@ namespace WebApi.Services
             var user = await _userManager.FindByEmailAsync(loginDto.Email);
             if (user == null)
             {
+                // Same cost as a real password check, so response time does not reveal unknown emails
+                _passwordHasher.HashPassword(new ApplicationUser(), loginDto.Password ?? string.Empty);
                 await _securityEventLogger.LogFailedLogin(loginDto.Email, "User not found");
                 return Fail(InvalidCredentialsMessage);
             }
 
+          
+          
             var isPasswordValid = await _userManager.CheckPasswordAsync(user, loginDto.Password);
 
             // A locked or deactivated state is only revealed to someone who knows the password.
@@ -285,25 +292,7 @@ namespace WebApi.Services
             return !string.IsNullOrWhiteSpace(fullName) ? fullName : user.UserName;
         }
 
-        //public async Task<Dictionary<Guid, string>> GetUserDisplayNamesAsync(IEnumerable<Guid?> userIds)
-        //{
-        //    var validIds = userIds.Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
-        //    if (!validIds.Any()) return new Dictionary<Guid, string>();
-
-        //    var strIds = validIds.Select(id => id.ToString()).ToList();
-
-        //    return await _userManager.Users
-        //        .AsNoTracking()
-        //        .Where(u => strIds.Contains(u.Id))
-        //        .Select(u => new
-        //        {
-        //            u.Id,
-        //            DisplayName = !string.IsNullOrWhiteSpace(u.FirstName + " " + u.LastName)
-        //                ? (u.FirstName + " " + u.LastName).Trim()
-        //                : u.UserName
-        //        })
-        //        .ToDictionaryAsync(u => Guid.Parse(u.Id), u => u.DisplayName);
-        //}
+       
 
         private async Task<string> GetPrimaryRoleAsync(ApplicationUser user)
         {
@@ -334,7 +323,7 @@ namespace WebApi.Services
         // Registration, e-mail confirmation, password reset
         // ═══════════════════════════════════════════════════════════════
 
-        public async Task<UserResultDto> RegisterAsync(UserDto userDto, IEmailSender emailSender, string uiBaseUrl = "https://localhost:7065")
+        public async Task<UserResultDto> RegisterAsync(UserDto userDto, IEmailSender emailSender, string uiBaseUrl)
         {
             var errors = await ValidateRegistrationAsync(userDto);
             if (errors.Count > 0)
@@ -345,7 +334,7 @@ namespace WebApi.Services
 
             try
             {
-                _logger.LogInformation("Attempting to register user: {Email}", userDto.Email);
+                //_logger.LogInformation("Attempting to register user: {Email}", userDto.Email);
 
                 var user = new ApplicationUser
                 {
@@ -748,22 +737,7 @@ namespace WebApi.Services
                 _logger.LogError(ex, "Failed to write account audit entry {Action} for {UserId}", action, userId);
             }
         }
-        //private string? GetClientIpAddress()
-        //{
-        //    try
-        //    {
-        //        var httpContext = _httpContextAccessor.HttpContext;
-        //        if (httpContext?.Connection?.RemoteIpAddress != null)
-        //        {
-        //            return httpContext.Connection.RemoteIpAddress.ToString();
-        //        }
-        //        return null;
-        //    }
-        //    catch
-        //    {
-        //        return null;
-        //    }
-        //}
+    
 
         #endregion
     }

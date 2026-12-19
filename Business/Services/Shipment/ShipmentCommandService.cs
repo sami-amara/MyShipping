@@ -1,6 +1,7 @@
 using AutoMapper;
 using Business.Constants;
 using Business.Contracts;
+using Business.Contracts.Exceptions;
 using Business.Contracts.Logging;
 using Business.Contracts.Payments;
 using Business.Contracts.Shipment;
@@ -89,7 +90,7 @@ namespace Business.Services.Shipment
              
                 var shipment = await _repo.GetById(id);
                 if (shipment == null)
-                    throw new InvalidOperationException($"Shipment with ID '{id}' was not found.");
+                    throw new BusinessRuleException($"Shipment with ID '{id}' was not found.");
                 // Apply state-specific changes
                 await _repo.UpdateFields(id, updateAction);
                 await _unitOfWork.CommitAsync();
@@ -102,7 +103,7 @@ namespace Business.Services.Shipment
                     carrierId: carrierId ?? shipment.CarrierId?.ToString(),
                     reason: reason,
                     severity: severity);
-                //_logger.LogInformation("Shipment {ShipmentId} transitioned to {Status} by {UserId}", id, statusName, userId);
+                _logger.LogInformation("Shipment {ShipmentId} transitioned to {Status} by {UserId}", id, statusName, userId);
             }
             catch (Exception ex)
             {
@@ -190,7 +191,7 @@ namespace Business.Services.Shipment
             // 1. Load the TRUSTED version from the database.
             var existingShipment = await _repo.GetById(shippment.Id);
             if (existingShipment == null)
-                throw new InvalidOperationException($"Shipment with ID '{shippment.Id}' was not found.");
+                throw new BusinessRuleException($"Shipment with ID '{shippment.Id}' was not found.");
 
             // 2. Ownership: only the creator or an Admin may edit. It lives here, in the service, so every
             //    caller (API, UI, anything added later) gets the same protection. It runs BEFORE the state
@@ -215,7 +216,7 @@ namespace Business.Services.Shipment
                     shippment.Id,
                     ruleError,
                     "Shipment update");
-                throw new InvalidOperationException(ruleError);
+                throw new BusinessRuleException(ruleError);
             }
 
 
@@ -351,7 +352,7 @@ namespace Business.Services.Shipment
 
             var shipment = await _repo.GetById(id);
             if (shipment == null)
-                throw new InvalidOperationException($"Shipment with ID '{id}' was not found.");
+                throw new BusinessRuleException($"Shipment with ID '{id}' was not found.");
 
             // 1. Ownership: the creator or an Admin. Checked first so a stranger learns nothing else.
             if (shipment.CreatedBy != userId && !_currentUser.IsInRole(RoleNames.Admin))
@@ -370,7 +371,7 @@ namespace Business.Services.Shipment
                 _securityLogger.LogBusinessRuleRejected(
                     SecurityEventTypes.ShipmentDeleteRejected,
                     userId.ToString(), null, id, ruleError, "Shipment delete");
-                throw new InvalidOperationException(ruleError);
+                throw new BusinessRuleException(ruleError);
             }
 
             await ExecuteTransitionAsync(id, userId, "Deleted", s =>
@@ -392,13 +393,6 @@ namespace Business.Services.Shipment
         }
      
 
-        //public async Task<bool> DeleteAsync(Guid id)
-        //{
-        //    if (id == Guid.Empty) return false;
-
-        //    var userId = _currentUser.GetLoggedInUser();
-        //    await Delete(id, userId);
-        //    return true;
-        //}
+     
     }
 }

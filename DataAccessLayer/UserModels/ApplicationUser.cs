@@ -33,17 +33,11 @@ namespace DataAccessLayer.UserModels
         public Guid? DefaultShippingPackageId { get; set; }
 
         public Guid? DefaultShippingTypeId { get; set; }
+     
 
-
-        /// <summary>
-        /// Indicates if the user has requested account deactivation.
-        /// When true, the account cannot be used for login but data is retained.
-        /// </summary>
         public bool IsDeactivated { get; set; }
 
-        /// <summary>
-        /// Timestamp when the user requested deactivation (for audit/GDPR purposes).
-        /// </summary>
+        
         public DateTime? DeactivatedAt { get; set; }
 
         // ✅ Navigation property for account audit logs (user lifecycle events)

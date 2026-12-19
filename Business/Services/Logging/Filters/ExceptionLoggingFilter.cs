@@ -1,52 +1,40 @@
 using Business.Contracts;
+using Business.Contracts.Exceptions;
 using Business.Contracts.Logging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Serilog.Context;
-using Serilog.Events;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Security.Authentication;
+using System.Security.Claims;
 
 namespace Business.Services.Logging.Filters
 {
     /// <summary>
-    /// Professional exception logging MVC filter for centralized exception handling.
-    /// Routes security exceptions to security.txt and app exceptions to app.txt.
-    /// 
-    /// Features:
-    /// - Single Responsibility: Logs exceptions only, doesn't handle business logic
-    /// - Dependency Inversion: Depends on ILogger abstract interface
-    /// - Automatic correlation ID tracking for distributed debugging
-    /// - User identity and email extraction from claims/context
-    /// - Exception categorization for pattern analysis
-    /// - RFC 7807 ProblemDetails response generation
-    /// - Inner exception traversal for root cause analysis
-    /// - Structured logging with Serilog for machine parsing
-    /// - SECURITY-FOCUSED: Security exceptions logged to security.txt only
-    /// - NON-SECURITY: Application exceptions logged to app.txt only
+    /// Global exception filter for the WebApi. It does two jobs:
+    ///   1. LOG every unhandled exception (security ones to security.txt, the rest to app.txt).
+    ///   2. Return a safe RFC 7807 response. Only a BusinessRuleException may show its own message;
+    ///      everything else gets a generic message plus a traceId the support team can search in the logs.
     /// </summary>
     public class ExceptionLoggingFilter : IExceptionFilter
     {
         private readonly ILogger<ExceptionLoggingFilter> _logger;
-        private readonly IUserService _userService;
+        private readonly ICurrentUser _currentUser;
         private readonly ISecurityEventLogger _securityEventLogger;
 
-        public ExceptionLoggingFilter(ILogger<ExceptionLoggingFilter> logger, IUserService userService,
+        public ExceptionLoggingFilter(
+            ILogger<ExceptionLoggingFilter> logger,
+            ICurrentUser currentUser,
             ISecurityEventLogger securityEventLogger)
         {
             _logger = logger;
-            _userService = userService;
+            _currentUser = currentUser;
             _securityEventLogger = securityEventLogger;
         }
-
-        /// <summary>
-        /// MVC filter invoked when an exception occurs in the request pipeline.
-        /// Routes security exceptions to security.txt and app exceptions to app.txt.
-        /// </summary>
+      
         public void OnException(ExceptionContext context)
         {
             if (context?.Exception == null)
@@ -58,25 +46,27 @@ namespace Business.Services.Logging.Filters
                 var httpContext = context.HttpContext;
                 var request = httpContext.Request;
 
-                var correlationId = httpContext.Items.TryGetValue("CorrelationId", out var id)
-                    ? id?.ToString()
-                    : "unknown";
+                // Same id that appears in the logs, so "traceId" in the response finds the log line.
+                var correlationId = httpContext.Items.TryGetValue("CorrelationId", out var id) && id != null
+                    ? id.ToString()!
+                    : httpContext.TraceIdentifier;
 
                 var userId = "anonymous";
-                try { userId = _userService.GetLoggedInUser().ToString(); }
+                try { userId = _currentUser.GetLoggedInUser().ToString(); }
                 catch { /* not authenticated */ }
-
-                var email = httpContext.User?.FindFirst("email")?.Value
-                    ?? httpContext.User?.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
+              
+                var email = httpContext.User?.FindFirst(ClaimTypes.Email)?.Value
+                    ?? httpContext.User?.FindFirst("email")?.Value
+                    ?? httpContext.User?.FindFirst(ClaimTypes.Name)?.Value
                     ?? "unknown";
 
                 var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                var userAgent = request.Headers["User-Agent"].ToString() ?? "unknown";
+                var userAgent = request.Headers["User-Agent"].ToString();
 
-                var exceptionDetails = BuildExceptionDetails(exception);
                 var category = CategorizeException(exception);
-                var logLevel = DetermineLogLevel(category);
-                var isSecurityException = IsSecurityRelevant(exception);
+                var statusCode = DetermineStatusCode(exception);
+
+            
 
                 using (LogContext.PushProperty("CorrelationId", correlationId))
                 using (LogContext.PushProperty("UserId", userId))
@@ -86,175 +76,116 @@ namespace Business.Services.Logging.Filters
                 using (LogContext.PushProperty("EventType", "ExceptionOccurred"))
                 using (LogContext.PushProperty("ExceptionCategory", category.ToString()))
                 {
-                    // ✅ SECURITY EXCEPTIONS → security.txt ONLY
-                    if (isSecurityException)
+                    if (exception is BusinessRuleException)
                     {
-                        _securityEventLogger.LogSecurityException(
-                            correlationId,
-                            exception,
-                            userId,
-                            email,
-                            ipAddress,
-                            request.Path
-                        );
+                        // Expected rejection, not a bug: one Warning line, no stack trace.
+                        _logger.LogWarning(
+                            "Business rule rejected {Method} {Path} | Correlation: {CorrelationId} | User: {UserId} | {Reason}",
+                            request.Method, request.Path, correlationId, userId, exception.Message);
                     }
-                    // ✅ NON-SECURITY EXCEPTIONS → app.txt ONLY
+        
+                    else if (IsSecurityRelevant(exception))
+                    {
+                        // security.txt ONLY
+                        _securityEventLogger.LogSecurityException(
+                            correlationId, exception, userId, email, ipAddress, request.Path);
+                    }
+                    else if (statusCode >= 500)
+                    {
+                        _logger.LogError(exception,
+                            "Unhandled error in {Method} {Path} | Correlation: {CorrelationId} | User: {UserId} | Email: {Email}",
+                            request.Method, request.Path, correlationId, userId, email);
+                    }
                     else
                     {
-                        switch (logLevel)
-                        {
-                            case LogLevel.Critical:
-                                _logger.LogCritical(exception,
-                                    "CRITICAL EXCEPTION | {Method} {Path} | CorrelationId: {CorrelationId} | User: {UserId} | Message: {ExceptionMessage}",
-                                    request.Method, request.Path, correlationId, userId, exception.Message);
-                                break;
-                            case LogLevel.Error:
-                                _logger.LogError(exception,
-                                    "Error in {Method} {Path} | Correlation: {CorrelationId} | User: {UserId} | Email: {Email} | Message: {ExceptionMessage}",
-                                    request.Method, request.Path, correlationId, userId, email, exception.Message);
-                                break;
-                            case LogLevel.Warning:
-                                _logger.LogWarning(exception,
-                                    "Warning in {Method} {Path} | Correlation: {CorrelationId} | Message: {ExceptionMessage}",
-                                    request.Method, request.Path, correlationId, exception.Message);
-                                break;
-                        }
+                        _logger.LogWarning(exception,
+                            "Request failed in {Method} {Path} | Correlation: {CorrelationId} | User: {UserId}",
+                            request.Method, request.Path, correlationId, userId);
                     }
                 }
 
-                var problemDetails = CreateProblemDetails(exception, correlationId, category, context);
+                var problemDetails = CreateProblemDetails(exception, correlationId, statusCode, context);
                 context.Result = new ObjectResult(problemDetails) { StatusCode = problemDetails.Status };
                 context.ExceptionHandled = true;
             }
             catch
             {
+                // If logging itself fails, let the framework handle the original exception.
                 context.ExceptionHandled = false;
             }
         }
-
-        /// <summary>
-        /// Builds detailed exception information object with all nested exceptions.
-        /// Recursively handles inner exceptions for root cause analysis.
-        /// </summary>
-        private Dictionary<string, object> BuildExceptionDetails(Exception exception)
-        {
-            var details = new Dictionary<string, object>
-            {
-                { "Type", exception.GetType().FullName ?? "Unknown" },
-                { "Message", exception.Message },
-                { "StackTrace", exception.StackTrace ?? "N/A" },
-                { "HResult", exception.HResult },
-                { "Category", CategorizeException(exception).ToString() }
-            };
-
-            if (exception.InnerException != null)
-            {
-                details["InnerException"] = BuildExceptionDetails(exception.InnerException);
-            }
-
-            return details;
-        }
-
-        /// <summary>
-        /// Categorizes exception into business-friendly categories.
-        /// Used for pattern analysis, alerting, and monitoring.
-        /// </summary>
-        private ExceptionCategory CategorizeException(Exception exception)
+    
+        private static ExceptionCategory CategorizeException(Exception exception)
         {
             return exception switch
             {
-                ArgumentNullException or ArgumentException
-                    => ExceptionCategory.ValidationException,
-                InvalidOperationException or NotImplementedException
-                    => ExceptionCategory.BusinessLogicException,
-                TimeoutException or System.Net.Http.HttpRequestException
-                    => ExceptionCategory.InfrastructureException,
-                UnauthorizedAccessException
+                BusinessRuleException => ExceptionCategory.BusinessLogicException,
+                ArgumentException => ExceptionCategory.ValidationException,
+                AuthenticationException or SecurityTokenException or UnauthorizedAccessException
                     => ExceptionCategory.SecurityException,
-                KeyNotFoundException
-                    => ExceptionCategory.DataAccessException,
-                System.IO.IOException
+                KeyNotFoundException => ExceptionCategory.DataAccessException,
+                TimeoutException or System.Net.Http.HttpRequestException or System.IO.IOException
                     => ExceptionCategory.InfrastructureException,
-                OutOfMemoryException or StackOverflowException
-                    => ExceptionCategory.InfrastructureException,
-                SystemException when exception.Message.Contains("database", StringComparison.OrdinalIgnoreCase)
-                    => ExceptionCategory.DataAccessException,
                 _ => ExceptionCategory.UnknownException
             };
         }
 
         /// <summary>
-        /// Determines appropriate logging level based on exception category.
-        /// Critical: Out of memory, Stack overflow → Critical
-        /// Error: Database, business logic failures → Error
-        /// Warning: Validation, not implemented → Warning
+        /// Status code by exception TYPE. A framework InvalidOperationException is a bug in our code,
+        /// so it is a 500, not a 400 that blames the caller.
         /// </summary>
-        private LogLevel DetermineLogLevel(ExceptionCategory category)
+        private static int DetermineStatusCode(Exception exception)
         {
-            return category switch
+            return exception switch
             {
-                ExceptionCategory.SecurityException => LogLevel.Warning,
-                ExceptionCategory.ValidationException => LogLevel.Warning,
-                ExceptionCategory.BusinessLogicException => LogLevel.Error,
-                ExceptionCategory.InfrastructureException => LogLevel.Error,
-                ExceptionCategory.DataAccessException => LogLevel.Error,
-                _ => LogLevel.Error
+                BusinessRuleException => 400,
+                ArgumentException => 400,
+                AuthenticationException or SecurityTokenException => 401,   // who are you?
+                UnauthorizedAccessException => 403,                          // I know who you are, but no
+                KeyNotFoundException => 404,
+                TimeoutException or System.Net.Http.HttpRequestException or System.IO.IOException => 503,
+                _ => 500
             };
         }
 
-        /// <summary>
-        /// Creates RFC 7807 ProblemDetails response object.
-        /// Standardized error response format for REST APIs.
-        /// </summary>
-        private Microsoft.AspNetCore.Mvc.ProblemDetails CreateProblemDetails(
-            Exception exception,
-            string correlationId,
-            ExceptionCategory category,
-            ExceptionContext context)
+        /// <summary>RFC 7807 response. Detail is the exception text ONLY for a BusinessRuleException.</summary>
+        private static Microsoft.AspNetCore.Mvc.ProblemDetails CreateProblemDetails(
+            Exception exception, string correlationId, int statusCode, ExceptionContext context)
         {
-            var statusCode = DetermineStatusCode(category);
+            var detail = exception is BusinessRuleException
+                ? exception.Message
+                : SafeMessageFor(statusCode);
 
-            var problemDetails = new Microsoft.AspNetCore.Mvc.ProblemDetails
+            return new Microsoft.AspNetCore.Mvc.ProblemDetails
             {
-                Type = $"https://api.myshipping.com/errors/{category}",
+                Type = $"https://api.myshipping.com/errors/{statusCode}",
                 Title = "An error occurred processing your request",
-                Detail = exception.Message,
+                Detail = detail,
                 Status = statusCode,
                 Instance = context.HttpContext.Request.Path,
                 Extensions = new Dictionary<string, object?>
                 {
                     { "traceId", correlationId },
-                    { "timestamp", DateTime.UtcNow.ToString("O") },
-                    { "category", category.ToString() }
+                    { "timestamp", DateTime.UtcNow.ToString("O") }
                 }
             };
-
-            return problemDetails;
         }
 
-        /// <summary>
-        /// Determines HTTP status code based on exception category.
-        /// Follows REST conventions and HTTP semantics.
-        /// </summary>
-        private int DetermineStatusCode(ExceptionCategory category)
+        private static string SafeMessageFor(int statusCode) => statusCode switch
         {
-            return category switch
-            {
-                ExceptionCategory.ValidationException => 400,
-                ExceptionCategory.SecurityException => 401,
-                ExceptionCategory.DataAccessException => 404,
-                ExceptionCategory.BusinessLogicException => 400,
-                ExceptionCategory.InfrastructureException => 503,
-                _ => 500
-            };
-        }
+            400 => "The request is not valid.",
+            401 => "Authentication is required.",
+            403 => "You are not allowed to do this.",
+            404 => "The requested item was not found.",
+            503 => "A required service is temporarily unavailable. Please try again later.",
+            _ => "An unexpected error occurred. Please contact support and quote the trace id."
+        };
 
         /// <summary>
-        /// SINGLE SOURCE OF TRUTH: Determines if an exception is security-related.
-        /// Returns true → goes to security.txt ONLY
-        /// Returns false → goes to app.txt ONLY
+        /// Security-related exceptions go to security.txt only. The message checks are kept from the
+        /// old version so no existing routing changes; they are a candidate for removal later.
         /// </summary>
-        private bool IsSecurityRelevant(Exception ex)
+        private static bool IsSecurityRelevant(Exception ex)
         {
             return ex is AuthenticationException
                 || ex is SecurityTokenException
@@ -267,9 +198,6 @@ namespace Business.Services.Logging.Filters
         }
     }
 }
-
-
-
 
 
 

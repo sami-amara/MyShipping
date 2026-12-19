@@ -46,31 +46,6 @@ namespace WebApi.Controllers
             }
         }
 
-        //public async Task<ActionResult<ApiResponse<List<PaymentMethodDto>>>> Get()
-        //{
-        //    try
-        //    {
-        //        var paymentMethods = await _paymentMethods.GetActivePaymentMethods();
-        //        if (paymentMethods == null || paymentMethods.Count == 0)
-        //        {
-        //            var error = new Error("E003", "Active payment methods not found");
-        //            return ApiResponse<List<PaymentMethodDto>>.FailureResponse("Active payment methods not found", new List<Error> { error });
-        //        }
-
-        //        return Ok(ApiResponse<List<PaymentMethodDto>>.SuccessResponse(paymentMethods));
-        //    }
-        //    catch (DataAccessExceptions)
-        //    {
-        //        var error = new Error("E002", "Database error");
-        //        return StatusCode(500, ApiResponse<List<PaymentMethodDto>>.FailureResponse("Database error", new List<Error> { error }));
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        _logger.LogError(ex, "Error getting payment methods");
-        //        var error = new Error("E001", "An error occurred");
-        //        return ApiResponse<List<PaymentMethodDto>>.FailureResponse("An error occurred", new List<Error> { error });
-        //    }
-        //}
 
         [HttpGet("{id}")]
         public async Task<ActionResult<ApiResponse<PaymentMethodDto>>> GetById(Guid id)

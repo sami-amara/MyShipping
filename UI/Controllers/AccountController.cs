@@ -3,6 +3,7 @@
 using Business.Contracts;
 using Business.Contracts.Logging;
 using Business.DTOS;
+using Business.Services.Logging;
 using DataAccessLayer.UserModels;
 using Domains;
 using Microsoft.AspNetCore.Authentication;

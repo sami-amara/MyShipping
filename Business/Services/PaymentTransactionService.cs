@@ -639,8 +639,29 @@ namespace Business.Services
             transaction.UpdatedBy = _currentUser.GetLoggedInUser();
             transaction.UpdatedDate = refundTimestamp;
 
-            
-           
+            // ─────────────────────────────────────────────────────────────────────────────
+            // MONEY SAFETY NET: the gateway has ALREADY refunded the customer at this point.
+            //
+            // A refund cannot be undone and cannot share a database transaction with our own
+            // database (Stripe/PayPal are external systems). So the order of events is:
+            //   1. Gateway refund succeeded  (money has left our account)
+            //   2. We save "Refunded" on our payment transaction record  (this block)
+            //
+            // If step 2 fails, the customer has their money but our database still says
+            // "Completed". Nobody would notice, and someone might try to refund again.
+            //
+            // So if saving fails we do three things:
+            //   - write a CRITICAL log line with every id needed to repair the record by hand
+            //     (provider, shipment, refund id, transaction id)
+            //   - rethrow the original exception (throw;) so the caller still gets an error
+            //     and the real stack trace is kept. We never swallow it.
+            //   - say "Do NOT refund again" in the log, because a second attempt would only
+            //     fail at the gateway ("already refunded") and confuse the person fixing it.
+            //
+            // _repository.Update returns false (it does not throw) when the row is missing,
+            // so that case is turned into an exception on purpose, to be handled the same way.
+            // ─────────────────────────────────────────────────────────────────────────────
+
             try
             {
                 var recorded = await _repository.Update(transaction);

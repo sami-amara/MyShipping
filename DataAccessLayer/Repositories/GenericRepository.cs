@@ -51,22 +51,7 @@ namespace DataAccessLayer.Repositories
                 throw new DataAccessExceptions(ex, "Error Occured While Getting Data By Id", _logger);
             }
         }
-        //public async Task<T> GetById(Guid id)
-        //{
-        //    try
-        //    {
-        //        //var result = await _dbSet.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id).ConfigureAwait(false);
-        //        var result = await _dbSet.Where(a => a.Id == id).AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
-        //        return result ?? throw new DataAccessExceptions(
-        //            new KeyNotFoundException($"{typeof(T).Name} '{id}' was not found"),
-        //            "Error Occured While Getting Data By Id", _logger);
-        //    }
-        //    catch (DataAccessExceptions) { throw; }   // already wrapped, do not wrap twice
-        //    catch (Exception ex)
-        //    {
-        //        throw new DataAccessExceptions(ex, "Error Occured While Getting Data By Id", _logger);
-        //    }
-        //}
+    
         public async Task<(bool Success, Guid Id)> Add(T entity)
         {
             try
@@ -187,8 +172,8 @@ namespace DataAccessLayer.Repositories
                 }
 
                 entity.CurrentState = status;
-                //entity.UpdatedBy = userId;  
-                //entity.UpdatedDate = DateTime.UtcNow;  // ✅ UTC time
+                entity.UpdatedBy = userId;  
+                entity.UpdatedDate = DateTime.UtcNow;  // ✅ UTC time
 
                 await _context.SaveChangesAsync().ConfigureAwait(false);
                 return true;

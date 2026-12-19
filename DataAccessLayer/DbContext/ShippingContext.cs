@@ -54,6 +54,8 @@ public partial class ShippingContext : IdentityDbContext<ApplicationUser>
                     if (currentUserId.HasValue && (entry.Entity.CreatedBy == null || entry.Entity.CreatedBy == Guid.Empty))
                         entry.Entity.CreatedBy = currentUserId.Value;
                     break;
+
+
                 case Microsoft.EntityFrameworkCore.EntityState.Modified:
                     entry.Entity.UpdatedDate = now;
                     if (currentUserId.HasValue)

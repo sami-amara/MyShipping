@@ -1,3 +1,4 @@
+
 using DataAccessLayer.DbContext;
 using DataAccessLayer.UserModels;
 using Microsoft.AspNetCore.Identity;
@@ -16,17 +17,12 @@ namespace WebApi
     {
         public static void Main(string[] args)
         {
-           
-
             var builder = WebApplication.CreateBuilder(args);
 
-       
             RegisterServicesHelper.RegisterServices(builder);
 
-         
             builder.Services.AddControllers();
             builder.Services.AddEndpointsApiExplorer();
-           
 
             var app = builder.Build();
 
@@ -49,36 +45,41 @@ namespace WebApi
             {
                 startupLogger.LogWarning("SendGrid:FromName is missing. Default sender name will be used.");
             }
+           
 
-            // ?? EARLY: Cache email from auth requests for rate limit logger (BEFORE buffering middleware)
+            // ---------------------------------------------------------------
+            // PIPELINE (order = order of execution on the way IN)
+            // ---------------------------------------------------------------
+
+            // [1] Enricher (reads IP, email, user into HttpContext.Items)
             app.UseBusinessLogging();
 
-            // ?? Enable request body buffering so rate limit logger can read email from login attempts
+            // [2] Request body buffering (lets the enricher read the JSON body without consuming it)
             app.Use(async (context, next) =>
             {
-                // Enable buffering for the request body so it can be read multiple times
+               // app.Logger.LogInformation(">>> [2] Buffering: BEFORE next");
+
                 if (context.Request.ContentType?.Contains("application/json") == true)
                 {
                     context.Request.EnableBuffering();
                 }
+
                 await next();
+
+                //app.Logger.LogInformation("<<< [2] Buffering: AFTER next");
             });
 
-            // ? NEW: Correlation ID Middleware (must be early in pipeline)
+            // [3] Correlation id
             app.UseCorrelationId();
 
-            // ? NEW: Request/Response Logging Middleware (logs HTTP method, path, status, response time)
-            // Using inline middleware to properly resolve scoped IUserService
-            app.Use(async (HttpContext context, Microsoft.AspNetCore.Http.RequestDelegate next) =>
-            {
-                var middleware = ActivatorUtilities.CreateInstance<RequestResponseLoggingMiddleware>(
-                    context.RequestServices, next);
-                await middleware.InvokeAsync(context, context.RequestServices.GetRequiredService<IUserService>());
-            });
+            // [4] Request/response logging (writes a line only for 5xx or slow requests)
+            app.UseMiddleware<RequestResponseLoggingMiddleware>();
 
+            // [5] Security headers
             app.Use(async (context, next) =>
-           {
-                // ? ADD THIS: API-focused security headers
+            {
+                //app.Logger.LogInformation(">>> [5] SecurityHeaders: BEFORE next");
+
                 context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
                 context.Response.Headers.Append("X-Frame-Options", "DENY");
                 context.Response.Headers.Append("X-XSS-Protection", "0");
@@ -96,9 +97,10 @@ namespace WebApi
                 }
 
                 await next();
+
+                //app.Logger.LogInformation("<<< [5] SecurityHeaders: AFTER next");
             });
 
-            // 1. Exception handling
             if (app.Environment.IsDevelopment())
             {
                 app.UseDeveloperExceptionPage();
@@ -110,6 +112,7 @@ namespace WebApi
                 app.UseExceptionHandler("/Error");
                 app.UseHsts();
             }
+           
 
             app.UseHttpsRedirection();
 
@@ -118,35 +121,61 @@ namespace WebApi
             var apiLocalizationOptions = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<RequestLocalizationOptions>>().Value;
             app.UseRequestLocalization(apiLocalizationOptions);
 
-            // 4. Routing (BEFORE CORS)
+            // Routing (BEFORE CORS): decides WHICH controller action matches the URL
             app.UseRouting();
 
-            //// 5. ? CORS (MUST BE AFTER UseRouting, BEFORE UseAuthentication)
+            // [6] After routing: the endpoint is now known
+            app.Use(async (context, next) =>
+            {
+                //var endpoint = context.GetEndpoint()?.DisplayName ?? "none (no endpoint matched)";
+                //app.Logger.LogInformation(">>> [6] AfterRouting: matched endpoint = {Endpoint}", endpoint);
+
+                await next();
+
+                //app.Logger.LogInformation("<<< [6] AfterRouting: AFTER next");
+            });
+
+            // CORS (after UseRouting, before UseAuthentication)
             app.UseCors("AllowFrontend");
 
-            // 6. Rate limiting (BEFORE Authentication)
+            // Rate limiting (before authentication)
             app.UseRateLimiter();
 
-            // 7. Authentication
             app.UseAuthentication();
-
-            // 8. Authorization
             app.UseAuthorization();
 
-            // 9. ? Map endpoints (SignalR hub MUST have CORS applied)
-            app.MapHub<NotificationHub>("/hubs/yourHub")
-               .RequireCors("AllowFrontend");  // ? CRITICAL
+            // [7] After authorization: the user is known now, and a 401 or 403 would NOT get this far
+            app.Use(async (context, next) =>
+            {
+                //app.Logger.LogInformation(">>> [7] AfterAuth: IsAuthenticated={Auth}, User={User}",
+                //    context.User.Identity?.IsAuthenticated, context.User.Identity?.Name ?? "none");
+
+                await next();
+
+                //app.Logger.LogInformation("<<< [7] AfterAuth: AFTER next");
+            });
+
+            // Map endpoints (SignalR hub MUST have CORS applied)
+            app.MapHub<NotificationHub>("/hubs/NotificationHub")
+               .RequireCors("AllowFrontend");
 
             app.MapControllers();
 
-         
-
-             app.Run();
-
-
+            app.Run();
         }
     }
 }
+
+
+
+
+
+
+
+
+
+
+
 
 
 

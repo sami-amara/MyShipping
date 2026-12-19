@@ -28,6 +28,7 @@ namespace Business.Contracts
         Task<IdentityResult> ConfirmEmailAsync(string userId, string token, IEmailSender emailSender);
         Task<(Claim[] Claims, UserDto User)> GetClaimsAsync(string email);
         Task<Claim[]> GetClaimsByIdAsync(string userId);
-        Task<UserResultDto> RegisterAsync(UserDto userDto, Business.Contracts.IEmailSender emailSender, string uiBaseUrl = "https://localhost:7065");
+        Task<UserResultDto> RegisterAsync(UserDto userDto, Business.Contracts.IEmailSender emailSender, string uiBaseUrl);
+       
     }
 }

@@ -1,4 +1,6 @@
-﻿namespace WebApi.Models
+﻿using AppResource;
+
+namespace WebApi.Models
 {
 
 
@@ -33,11 +35,13 @@
     {
         public string Code { get; set; }
         public string Description { get; set; }
+    
 
         public Error(string code, string description)
         {
             Code = code;
             Description = description;
+           
         }
     }
 }

@@ -53,16 +53,29 @@ namespace WebApi.Services
             // ═══════════════════════════════════════════════════════════════
             // CORS - MUST BE FIRST
             // ═══════════════════════════════════════════════════════════════
+            // The browser origin of the UI. One setting drives both CORS and the links in emails.
+            var clientBaseUrl = builder.Configuration["ClientApp:BaseUrl"];
+            if (string.IsNullOrWhiteSpace(clientBaseUrl) || !Uri.TryCreate(clientBaseUrl, UriKind.Absolute, out var clientUri))
+                throw new InvalidOperationException("ClientApp:BaseUrl is missing or is not an absolute URL.");
+
+            Console.WriteLine($"[DIAG] env={env.EnvironmentName} dev={env.IsDevelopment()} root={env.ContentRootPath} url='{clientBaseUrl}' loopback={clientUri.IsLoopback}");   // TEMPORARY
+
+            if (!env.IsDevelopment() && (clientUri.Scheme != Uri.UriSchemeHttps || clientUri.IsLoopback))
+                throw new InvalidOperationException("ClientApp:BaseUrl must be a public https URL outside Development.");
+
+            var clientOrigin = clientUri.GetLeftPart(UriPartial.Authority);   // scheme + host + port, no path
+
             builder.Services.AddCors(options =>
             {
                 options.AddPolicy("AllowFrontend", policy =>
                 {
-                    policy.WithOrigins("https://localhost:7065") // ✅ Exact origin
+                    policy.WithOrigins(clientOrigin)   // exact origin, never "*" with credentials
                           .AllowAnyHeader()
                           .AllowAnyMethod()
-                          .AllowCredentials(); // ✅ Critical for cookies!
+                          .AllowCredentials();         // needed for the refresh-token cookie
                 });
             });
+       
 
             // ═══════════════════════════════════════════════════════════════
             // Database Context
@@ -116,10 +129,13 @@ namespace WebApi.Services
             // ✅ JWT BEARER AUTHENTICATION ONLY (NO COOKIES!)
             // ═══════════════════════════════════════════════════════════════
             var jwtSecretKey = configuration.GetValue<string>("JwtSettings:SecretKey") ?? string.Empty;
-            if (string.IsNullOrEmpty(jwtSecretKey))
+            if (Encoding.UTF8.GetByteCount(jwtSecretKey) < 32)
             {
-                throw new InvalidOperationException("JWT SecretKey is missing from appsettings.json");
+                throw new InvalidOperationException(
+                    "JwtSettings:SecretKey is missing or shorter than 32 bytes. " +
+                    "Set a random value of 32+ bytes with user-secrets or an environment variable.");
             }
+         
 
             var key = Encoding.UTF8.GetBytes(jwtSecretKey);  // ✅ Use UTF8, not ASCII
 
@@ -154,11 +170,6 @@ namespace WebApi.Services
                                 .LogDebug("JWT authentication failed: {Reason}", ctx.Exception.GetType().Name);
                             return Task.CompletedTask;
                         },
-                        //OnTokenValidated = ctx =>
-                        //{
-                        //    Console.WriteLine($"✅ JWT validated for: {ctx.Principal?.Identity?.Name}");
-                        //    return Task.CompletedTask;
-                        //},
                         OnTokenValidated = context =>
                         {
                             var logger = context.HttpContext.RequestServices
@@ -187,12 +198,7 @@ namespace WebApi.Services
                             logger.LogDebug("JWT challenge: {Error}", context.AuthenticateFailure?.GetType().Name);
                             return Task.CompletedTask;
                         }
-                        //OnChallenge = ctx =>
-                        //{
-                        //    // ✅ NEW: Log authentication challenges
-                        //    Console.WriteLine($"⚠️ JWT Challenge: {ctx.Error} - {ctx.ErrorDescription}");
-                        //    return Task.CompletedTask;
-                        //}
+                   
                     };
                 });
 
@@ -241,27 +247,14 @@ namespace WebApi.Services
             //// ═══════════════════════════════════════════════════════════════
             //// Payment Gateway HttpClient Configuration
             //// ═══════════════════════════════════════════════════════════════
-            //builder.Services.AddHttpClient("PayPal")
-            //    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-            //     {
-            //         ServerCertificateCustomValidationCallback =
-            //            HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-            //     });
-
-            //builder.Services.AddHttpClient("Stripe")
-            //    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-            //     {
-            //         ServerCertificateCustomValidationCallback =
-            //            HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-            //     });
-
-
+         
             builder.Services.Configure<PaymentGatewayOptions>(
                 configuration.GetSection("PaymentGateways"));
 
-
             builder.Services.AddHttpClient("PayPal");
             builder.Services.AddHttpClient("Stripe");
+
+
             // ═══════════════════════════════════════════════════════════════
             // Rate Limiting
             // ═══════════════════════════════════════════════════════════════
@@ -333,6 +326,9 @@ namespace WebApi.Services
                         var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                         var correlationId = httpContext.Items.TryGetValue("CorrelationId", out var id) ? id?.ToString() ?? "unknown" : "unknown";
 
+
+
+
                         // Determine which policy was breached based on the route
                         var policyName = DeterminePolicyFromRoute(httpContext.Request.Path);
 
@@ -347,11 +343,20 @@ namespace WebApi.Services
                     }
                     catch { /* Swallow logging errors to avoid breaking the rejection response */ }
 
-                    context.HttpContext.Response.StatusCode = 429;
+                    context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                        context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
+
                     await context.HttpContext.Response.WriteAsJsonAsync(new
                     {
-                        message = "Your Account has been locked, Too many requests. Please try again later."
+                        message = "Too many requests. Please try again later."
                     }, cancellationToken);
+
+                    //context.HttpContext.Response.StatusCode = 429;
+                    //await context.HttpContext.Response.WriteAsJsonAsync(new
+                    //{
+                    //    message = "Your Account has been locked, Too many requests. Please try again later."
+                    //}, cancellationToken);
                 };
             });
 
@@ -560,6 +565,7 @@ namespace WebApi.Services
             // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
             loggerConfig = loggerConfig.WriteTo.Logger(lc => lc
                 .Filter.With(new Business.Services.Logging.NonSecurityEventFilter())  // Block security events
+                .Filter.With(new Business.Services.Logging.EmailMaskingFilter())
                 .WriteTo.File(
                     "Logs/app-.txt",
                     restrictedToMinimumLevel: LogEventLevel.Information,

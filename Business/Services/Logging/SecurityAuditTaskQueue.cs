@@ -135,6 +135,7 @@ namespace Business.Services.Logging
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            
             await foreach (var item in _queue.DequeueAsync(stoppingToken))
             {
              

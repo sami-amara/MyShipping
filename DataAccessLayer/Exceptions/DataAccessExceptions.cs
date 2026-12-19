@@ -17,14 +17,4 @@ namespace DataAccessLayer.Exceptions
             logger.LogError(ex, $"main exception {ex.Message} developer custom exception {customMessage}");
         }
     }
-
-    //public class DataAccessExceptions : Exception
-    //{
-
-    //    public DataAccessExceptions(Exception ex, string customMessage, ILogger logger)
-    //    {
-    //        logger.LogError($"main exception {ex.Message} developer custom exception " +
-    //            $"{customMessage}");
-    //    }
-    //}
 }

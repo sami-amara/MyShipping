@@ -33,6 +33,7 @@ namespace Business.Services.Logging.Middleware
     /// - Dependency Inversion: Implements IContextEnricher contract
     /// - Composable: Can be used in multiple applications
     /// </summary>
+    /// 
     public class HttpContextEnricher : IContextEnricher
     {
         private const string RateLimitEmailKey = "RateLimitEmail";
@@ -40,16 +41,14 @@ namespace Business.Services.Logging.Middleware
         private const string ClientIpKey = "ClientIp";
         private const string UserIdKey = "UserId";
 
-
-
-        ///// <summary>
-        ///// Standard JSON property names to extract from request bodies
-        ///// </summary>
         private static readonly string[] EmailPropertyNames = { "email", "Email", "user_email", "UserEmail" };
+        
+        private readonly ILogger<HttpContextEnricher> _logger;
 
-      
-    
-
+        public HttpContextEnricher(ILogger<HttpContextEnricher> logger)
+        {
+            _logger = logger;
+        }
 
         /// <summary>
         /// Enriches HTTP context with extracted request metadata.
@@ -62,17 +61,23 @@ namespace Business.Services.Logging.Middleware
 
             try
             {
-                // Extract and cache correlation ID
+                //_logger.LogInformation("    [1a] Enricher: START | {Method} {Path}",
+                //    context.Request.Method, context.Request.Path);
+
                 ExtractCorrelationId(context);
+                //_logger.LogInformation("    [1a] Enricher: made its OWN correlation id {EnricherId} (CorrelationIdMiddleware will overwrite it later)",
+                //    GetCorrelationId(context));
 
-                // Extract and cache client IP
                 ExtractClientIp(context);
+                //_logger.LogInformation("    [1a] Enricher: client IP = {ClientIp}", GetClientIp(context));
 
-                // Extract and cache email from JSON body (for auth endpoints)
                 await ExtractEmailFromBodyAsync(context);
+                //_logger.LogInformation("    [1a] Enricher: email found in JSON body = {EmailFound}",
+                //    GetEmail(context) != null);
 
-                // Extract user claims if authenticated
                 ExtractUserClaims(context);
+                //_logger.LogInformation("    [1a] Enricher: user id = {UserId}",
+                //    GetUserId(context) ?? "null (authentication has not run yet)");
             }
             catch (Exception ex)
             {
@@ -80,6 +85,7 @@ namespace Business.Services.Logging.Middleware
                 System.Diagnostics.Debug.WriteLine($"Error enriching context: {ex.Message}");
             }
         }
+
 
         /// <summary>
         /// Extracts correlation ID from headers or generates one.
@@ -267,5 +273,20 @@ namespace Business.Services.Logging.Middleware
                 ? userId?.ToString()
                 : null;
         }
+
     }
 }
+        
+
+
+
+         
+
+
+
+
+
+ 
+
+  
+    

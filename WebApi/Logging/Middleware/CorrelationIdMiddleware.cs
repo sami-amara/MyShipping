@@ -1,11 +1,11 @@
 using Serilog.Context;
+using System.Text.RegularExpressions;
 
 namespace WebApi.Logging.Middleware
 {
     /// <summary>
-    /// Middleware to handle X-Correlation-ID for distributed tracing.
-    /// Generates a new correlation ID if not present, adds it to response headers,
-    /// and enriches Serilog context for all log entries in the request.
+    /// Gives every request a correlation id, stores it, returns it in the response header
+    /// and adds it to every Serilog line written while the request is handled.
     /// </summary>
     public class CorrelationIdMiddleware
     {
@@ -14,26 +14,31 @@ namespace WebApi.Logging.Middleware
         private const string CorrelationIdHeader = "X-Correlation-ID";
         private const string CorrelationIdProperty = "CorrelationId";
 
+        // Letters, digits, "-" and "_", 8 to 64 characters. Covers GUIDs (with or without dashes).
+        private static readonly Regex ValidCorrelationId = new("^[A-Za-z0-9_-]{8,64}$", RegexOptions.Compiled);
+
         public CorrelationIdMiddleware(RequestDelegate next, ILogger<CorrelationIdMiddleware> logger)
         {
             _next = next;
             _logger = logger;
         }
+   
 
         public async Task InvokeAsync(HttpContext context)
         {
-            // Extract or generate Correlation ID
-            var correlationId = ExtractOrGenerateCorrelationId(context);
+            var correlationId = ResolveCorrelationId(context, out var source, out var rejectedLength);
 
-            // Push to Serilog LogContext so it's included in all logs for this request
+            // From here on, every log line written in this request carries the id.
             using (LogContext.PushProperty(CorrelationIdProperty, correlationId))
             {
-                // Add to items so it's accessible throughout the request pipeline
+                // Available to any code in this request: HttpContext.Items["CorrelationId"]
                 context.Items[CorrelationIdProperty] = correlationId;
 
-                // Add response header with correlation ID
+                // Runs later, just before the response starts being sent.
                 context.Response.OnStarting(() =>
                 {
+                    //_logger.LogInformation("--- [3] CorrelationId: OnStarting callback runs now (adds the response header)");
+
                     if (!context.Response.Headers.ContainsKey(CorrelationIdHeader))
                     {
                         context.Response.Headers.Append(CorrelationIdHeader, correlationId);
@@ -41,42 +46,56 @@ namespace WebApi.Logging.Middleware
                     return Task.CompletedTask;
                 });
 
-                //_logger.LogDebug("Request started - CorrelationId: {CorrelationId}, Path: {Path}, Method: {Method}",
-                //    correlationId, context.Request.Path, context.Request.Method);
+                // Logged after the push, so this line carries the new id.
+                //if (rejectedLength.HasValue)
+                //{
+                //    _logger.LogWarning("Rejected invalid X-Correlation-ID header (length {Length}); generated a new one.", rejectedLength.Value);
+                //}
+
+                //_logger.LogInformation(">>> [3] CorrelationId: BEFORE next | id source: {Source} | {Method} {Path}",
+                //    source, context.Request.Method, context.Request.Path);
 
                 await _next(context);
 
-                //_logger.LogDebug("Request completed - CorrelationId: {CorrelationId}, StatusCode: {StatusCode}",
-                //    correlationId, context.Response.StatusCode);
+                //_logger.LogInformation("<<< [3] CorrelationId: AFTER next | status {StatusCode}",
+                //    context.Response.StatusCode);
             }
         }
-
+        
+        
+    
         /// <summary>
-        /// Extracts X-Correlation-ID from request header or generates a new one if not present.
+        /// Uses the client's X-Correlation-ID when it has a safe shape, otherwise generates a new one.
         /// </summary>
-        private string ExtractOrGenerateCorrelationId(HttpContext context)
+        private static string ResolveCorrelationId(HttpContext context, out string source, out int? rejectedLength)
         {
-            const string correlationIdHeader = "X-Correlation-ID";
+            rejectedLength = null;
 
-            if (context.Request.Headers.TryGetValue(correlationIdHeader, out var correlationIdValue))
+            if (context.Request.Headers.TryGetValue(CorrelationIdHeader, out var headerValue))
             {
-                var correlationId = correlationIdValue.ToString();
-                if (!string.IsNullOrWhiteSpace(correlationId))
+                var incoming = headerValue.ToString();
+
+                if (ValidCorrelationId.IsMatch(incoming))
                 {
-                    return correlationId;
+                    source = "client header";
+                    return incoming;
                 }
+
+                // Present but unsafe or malformed: never trust it, never log its content.
+                rejectedLength = incoming.Length;
+                source = "generated (client header was invalid)";
+            }
+            else
+            {
+                source = "generated (no header sent)";
             }
 
-            // Generate new correlation ID if not present
             var newCorrelationId = Guid.NewGuid().ToString("N");
-            context.Request.Headers[correlationIdHeader] = newCorrelationId;
+            context.Request.Headers[CorrelationIdHeader] = newCorrelationId; // later code reading the header sees the clean value
             return newCorrelationId;
         }
     }
 
-    /// <summary>
-    /// Extension method to easily add CorrelationIdMiddleware to the middleware pipeline.
-    /// </summary>
     public static class CorrelationIdMiddlewareExtensions
     {
         public static IApplicationBuilder UseCorrelationId(this IApplicationBuilder app)
@@ -85,3 +104,10 @@ namespace WebApi.Logging.Middleware
         }
     }
 }
+
+
+
+
+
+
+

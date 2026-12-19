@@ -572,6 +572,7 @@ namespace UI.Services
             // ════════════════════════════════════════════════════════════════════════════════════════
             loggerConfig = loggerConfig.WriteTo.Logger(lc => lc
                 .Filter.With(new Business.Services.Logging.NonSecurityEventFilter())  // Block security events
+                .Filter.With(new EmailMaskingFilter())
                 .WriteTo.File(
                     "Logs/app-.txt",
                     restrictedToMinimumLevel: LogEventLevel.Information,

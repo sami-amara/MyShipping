@@ -16,7 +16,7 @@ namespace Business.Contracts
 
 
       
-        Task<UserResultDto> RegisterAsync(UserDto registerDto);
+        Task<UserResultDto> RegisterAsync(UserDto registerDto, Func<string, string, string> buildConfirmationLink);
         Task<UserDto?> GetCurrentUserByIdentityNameAsync(string? identityName);
         Task<PersonalDataExportDto> BuildPersonalDataExportAsync(string? identityName);
         Task<AccountOperationResultDto> DeactivateCurrentUserAccountAsync(string? identityName);
@@ -29,5 +29,9 @@ namespace Business.Contracts
         Task<UserResultDto> CreateUserByAdminAsync(UserDto userDto, string adminEmail);
         Task<IdentityResult> ChangeUserRoleAsync(string userId, string newRole, string adminEmail);
         Task<ClaimsPrincipal> CreateLoginPrincipalAsync(string email, string accessToken);
+        Task<IdentityResult> ConfirmEmailAsync(string userId, string token);
+        Task ResendConfirmationAsync(string email, Func<string, string, string> buildConfirmationLink);
+
+
     }
 }

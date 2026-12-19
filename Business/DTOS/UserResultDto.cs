@@ -18,7 +18,7 @@ namespace Business.DTOS
         public bool IsAdminLocked { get; set; }
         public DateTimeOffset? LockoutEnd { get; set; }
 
-
+        public bool EmailNotConfirmed { get; set; }
 
         /// <summary>Password was correct but the account is deactivated: a code was emailed.</summary>
         public bool ReactivationCodeSent { get; set; }

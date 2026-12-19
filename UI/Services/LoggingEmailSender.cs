@@ -14,6 +14,9 @@ namespace UI.Services
 
         public LoggingEmailSender(ILogger<LoggingEmailSender> logger) => _logger = logger;
 
+
+        // DEVELOPMENT ONLY: stands in for SendGrid and prints the full email (including links) so it can be tested.
+        // It is registered only when IsDevelopment() is true. Never log email bodies in production.
         public Task SendEmailAsync(string to, string subject, string body)
         {
 

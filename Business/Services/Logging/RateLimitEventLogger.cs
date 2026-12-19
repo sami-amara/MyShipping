@@ -14,18 +14,16 @@ namespace Business.Services.Logging
     {
         private readonly ILogger<RateLimitEventLogger> _logger;
         private readonly IServiceProvider? _serviceProvider;
-        private readonly IUIUserService _userService;
+     
         protected readonly IHttpContextAccessor? _httpContextAccessor;
 
         public RateLimitEventLogger(
             ILogger<RateLimitEventLogger> logger,
             IServiceProvider? serviceProvider = null,
-            IUIUserService userService = null,
             IHttpContextAccessor? httpContextAccessor = null)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _serviceProvider = serviceProvider;
-            _userService = userService;
             _httpContextAccessor = httpContextAccessor;
         }
 

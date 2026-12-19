@@ -22,12 +22,12 @@ namespace WebApi.Controllers
         [HttpGet("whoami")]
         public IActionResult WhoAmI()
         {
-            _logger.LogInformation(
-                "=== [8] CONTROLLER whoami is running | Items[CorrelationId]={CorrelationId} | enricher ClientIp={ClientIp} | enricher UserId={EnricherUserId} | real user id={RealUserId}",
-                HttpContext.Items["CorrelationId"],
-                HttpContextEnricher.GetClientIp(HttpContext),
-                HttpContextEnricher.GetUserId(HttpContext) ?? "null",
-                User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "none");
+            //_logger.LogInformation(
+            //    "=== [8] CONTROLLER whoami is running | Items[CorrelationId]={CorrelationId} | enricher ClientIp={ClientIp} | enricher UserId={EnricherUserId} | real user id={RealUserId}",
+            //    HttpContext.Items["CorrelationId"],
+                //HttpContextEnricher.GetClientIp(HttpContext),
+                //HttpContextEnricher.GetUserId(HttpContext) ?? "null",
+                //User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "none");
 
             return Ok(new
             {

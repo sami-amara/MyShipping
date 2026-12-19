@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using WebApi.Models;
 using WebApi.Services;
+using Business.Services.Logging;
 
 namespace WebApi.Controllers
 {
@@ -88,11 +89,12 @@ namespace WebApi.Controllers
         {
             try
             {
-                var uiBaseUrl = _configuration["ClientApp:BaseUrl"] ?? "https://localhost:7065";
-
+                //var uiBaseUrl = _configuration["ClientApp:BaseUrl"] ?? "https://localhost:7065";
+                var uiBaseUrl = _configuration["ClientApp:BaseUrl"]!;
                 // UserService handles validation, user creation, role assignment,
                 // confirmation email and security logging
                 var result = await _userService.RegisterAsync(userDto, _emailSender, uiBaseUrl);
+              
 
                 if (!result.Success)
                 {
@@ -130,12 +132,7 @@ namespace WebApi.Controllers
                         message: userResult.EmailNotConfirmed ? "Email not confirmed" : "Invalid credentials",
                         errors: userResult.Errors.Select(e => new Error(code, e)).ToList()));
                 }
-                //if (!userResult.Success)
-                //{
-                //    return Unauthorized(ApiResponse<object>.FailureResponse(
-                //        message: "Invalid credentials",
-                //        errors: userResult.Errors.Select(e => new Error("INVALID_CREDENTIALS", e)).ToList()));
-                //}
+             
 
                 // Claims carry the CURRENT roles from the database
                 var (claims, user) = await _userService.GetClaimsAsync(loginDto.Email);
@@ -316,7 +313,8 @@ namespace WebApi.Controllers
 
             try
             {
-                var uiBaseUrl = _configuration["ClientApp:BaseUrl"]?.TrimEnd('/') ?? "https://localhost:7065";
+                //var uiBaseUrl = _configuration["ClientApp:BaseUrl"]?.TrimEnd('/') ?? "https://localhost:7065";
+                var uiBaseUrl = _configuration["ClientApp:BaseUrl"]!.TrimEnd('/');
                 var resetPasswordUrl = $"{uiBaseUrl}/Account/ResetPassword";
 
                 // UserService handles token generation, email send AND security logging
@@ -365,6 +363,8 @@ namespace WebApi.Controllers
 
         [HttpGet("confirm-email")]
         [AllowAnonymous]
+        [EnableRateLimiting("auth")]
+        
         public async Task<IActionResult> ConfirmEmail(string userId, string token)
         {
             try

@@ -108,11 +108,7 @@ namespace UI.Services
                 await AuditAsync(user.Id, AuditActions.SuccessfulLogin, model.Email);
                 return new UserResultDto { Success = true };
             }
-            //if (result.Succeeded)
-            //{
-            //    await AuditAsync(user.Id, AuditActions.SuccessfulLogin, model.Email);
-            //    return new UserResultDto { Success = true };
-            //}
+           
 
             if (result.IsLockedOut)
             {
@@ -246,19 +242,6 @@ namespace UI.Services
         // ═══════════════════════════════════════════════════════════════
 
         /// <summary>Public sign-up. The role is always "User": a Role posted by the form is ignored.</summary>
-
-        //public async Task<UserResultDto> RegisterAsync(UserDto registerDto)
-        //{
-        //    var (result, user) = await CreateAccountAsync(registerDto, RoleNames.User);
-
-        //    if (result.Success && user != null)
-        //    {
-        //        await AuditAsync(user.Id, AuditActions.Registered, user.Email!, "Self-registration");
-        //    }
-
-        //    return result;
-        //}
-
         public async Task<UserResultDto> RegisterAsync(UserDto registerDto, Func<string, string, string> buildConfirmationLink)
         {
             var (result, user) = await CreateAccountAsync(registerDto, RoleNames.User, emailConfirmed: false);
