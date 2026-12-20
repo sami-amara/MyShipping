@@ -58,7 +58,7 @@ namespace WebApi.Services
             if (string.IsNullOrWhiteSpace(clientBaseUrl) || !Uri.TryCreate(clientBaseUrl, UriKind.Absolute, out var clientUri))
                 throw new InvalidOperationException("ClientApp:BaseUrl is missing or is not an absolute URL.");
 
-            Console.WriteLine($"[DIAG] env={env.EnvironmentName} dev={env.IsDevelopment()} root={env.ContentRootPath} url='{clientBaseUrl}' loopback={clientUri.IsLoopback}");   // TEMPORARY
+            //Console.WriteLine($"[DIAG] env={env.EnvironmentName} dev={env.IsDevelopment()} root={env.ContentRootPath} url='{clientBaseUrl}' loopback={clientUri.IsLoopback}");   // TEMPORARY
 
             if (!env.IsDevelopment() && (clientUri.Scheme != Uri.UriSchemeHttps || clientUri.IsLoopback))
                 throw new InvalidOperationException("ClientApp:BaseUrl must be a public https URL outside Development.");

@@ -42,26 +42,7 @@ namespace Business.Services.Logging
             return true; // this filter never drops events, it only masks
         }
 
-        //public bool IsEnabled(LogEvent logEvent)
-        //{
-        //    if (logEvent == null)
-        //        return false;
-
-        //    if (logEvent.Properties.TryGetValue("Email", out var emailValue))
-        //    {
-        //        var rawEmail = emailValue.ToString().Trim('"');
-        //        var maskedEmail = MaskEmail(rawEmail);
-        //        if (maskedEmail != rawEmail)
-        //        {
-        //            // Replace property value with masked email
-        //            logEvent.AddOrUpdateProperty(
-        //                new LogEventProperty("Email", new ScalarValue(maskedEmail))
-        //            );
-        //        }
-        //    }
-
-        //    return true; // Always allow event
-        //}
+ 
 
         /// <summary>
         /// Masks an email address, keeping only the first letter of the local part visible.
