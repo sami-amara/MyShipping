@@ -279,14 +279,16 @@
         },
 
         onWhoAmI: function (data) {
-            // ✅ Override this to handle user info
-            if (data && data.Authenticated) {
-                console.log('✅ Authenticated as:', data.User);
+            // The server sends camelCase JSON (authenticated, user); accept both spellings
+            const authenticated = data?.authenticated ?? data?.Authenticated;
+            const user = data?.user ?? data?.User;
+
+            if (authenticated) {
+                console.log('✅ Authenticated as:', user);
             } else {
                 console.warn('⚠️ Not authenticated');
             }
         },
-
         onMaxReconnectAttemptsReached: function () {
             // ⚠️ FIX: Removed automatic page reload.
             // The original reload was intended as a recovery mechanism, but it caused
@@ -295,25 +297,6 @@
             // Silently giving up is the safe choice: pages that need live updates simply
             // won't receive them until the user refreshes manually.
             console.warn('⚠️ SignalR: max reconnect attempts reached. Live updates paused — no page reload.');
-
-            // 🗑️ COMMENTED OUT — was reloading the page and wiping active forms:
-            // console.error('❌ Could not reconnect to server. Reloading page...');
-            // try {
-            //     const reloadFlagKey = 'signalr-auto-reload-once';
-            //     const alreadyReloaded = sessionStorage.getItem(reloadFlagKey) === '1';
-            //
-            //     if (!alreadyReloaded) {
-            //         sessionStorage.setItem(reloadFlagKey, '1');
-            //         setTimeout(() => {
-            //             window.location.reload();   // ← was destroying the Create form
-            //         }, 300);
-            //         return;
-            //     }
-            //
-            //     sessionStorage.removeItem(reloadFlagKey);
-            // } catch (e) {
-            //     window.location.reload();           // ← same problem in the catch branch
-            // }
         },
 
         // ═══════════════════════════════════════════════════════════
