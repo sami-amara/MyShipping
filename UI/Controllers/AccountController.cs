@@ -3,6 +3,7 @@
 using Business.Contracts;
 using Business.Contracts.Logging;
 using Business.DTOS;
+using Business.Services;
 using Business.Services.Logging;
 using DataAccessLayer.UserModels;
 using Domains;
@@ -27,6 +28,7 @@ namespace UI.Controllers
         private readonly ILogger<AccountController> _logger;
         private readonly ISecurityEventLogger _securityEventLogger;
         private readonly AccountHelper _accountHelper;
+        private readonly IRefreshToken _refreshTokenService;
 
         public AccountController(
             IUIUserService userService,
@@ -35,7 +37,7 @@ namespace UI.Controllers
             IEmailSender emailSender,
             ILogger<AccountController> logger,
             ISecurityEventLogger securityEventLogger,
-            AccountHelper accountHelper)
+            AccountHelper accountHelper, IRefreshToken refreshTokenService)
         {
             _signInManager = signInManager;
             _userService = userService;
@@ -44,6 +46,7 @@ namespace UI.Controllers
             _logger = logger;
             _securityEventLogger = securityEventLogger;
             _accountHelper = accountHelper;
+            _refreshTokenService = refreshTokenService;
         }
 
         // ═══════════════════════════════════════════════════════════════
@@ -212,12 +215,36 @@ namespace UI.Controllers
         }
 
         /// <summary>POST: signs the user out. Protected against CSRF with an anti-forgery token.</summary>
+        /// 
         [HttpPost]
         [ValidateAntiForgeryToken]
         [Authorize]
         public async Task<IActionResult> LogoutConfirmed()
         {
             var userId = User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            // Cancel the refresh token on the server. Deleting the cookie alone is not enough,
+            // because anyone who copied the cookie could still use it.
+            if (!string.IsNullOrEmpty(userId))
+            {
+                try
+                {
+                    await _refreshTokenService.RevokeAllUserTokensAsync(userId, "User logout");
+                }
+                catch (Exception ex)
+                {
+                    // Logging out of the website must still work if this fails
+                    _logger.LogError(ex, "Could not revoke refresh tokens during logout for user {UserId}", userId);
+                }
+            }
+
+            // Remove the browser's copy. The options must match the ones used when the cookie was created.
+            Response.Cookies.Delete("RefreshToken", new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.None
+            });
 
             await _userService.LogoutAsync();
 
@@ -226,6 +253,20 @@ namespace UI.Controllers
 
             return RedirectToAction("Index", "Home");
         }
+        //[HttpPost]
+        //[ValidateAntiForgeryToken]
+        //[Authorize]
+        //public async Task<IActionResult> LogoutConfirmed()
+        //{
+        //    var userId = User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        //    await _userService.LogoutAsync();
+
+        //    // Logged here because this controller is the only place that handles logout
+        //    _securityEventLogger.LogLogout(userId);
+
+        //    return RedirectToAction("Index", "Home");
+        //}
 
         // ═══════════════════════════════════════════════════════════════
         // Register
