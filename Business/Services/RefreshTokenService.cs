@@ -21,14 +21,16 @@ namespace Business.Services
         private readonly IGenericRepository<TbRefreshToken> _repository;
         private readonly IMapper _mapper;
         private readonly IConfiguration _configuration;
-
+        private readonly IRefreshTokenRepository _tokenRepository;
         public RefreshTokenService(IGenericRepository<TbRefreshToken> repository, IMapper mapper,
-            ICurrentUser currentUser, IUnitOfWork unitOfWork, IConfiguration configuration)
+            ICurrentUser currentUser, IRefreshTokenRepository tokenRepository,
+            IUnitOfWork unitOfWork, IConfiguration configuration)
             : base(repository, mapper, currentUser)
         {
             _repository = repository;
             _mapper = mapper;
             _configuration = configuration;
+            _tokenRepository = tokenRepository;
         }
         
   
@@ -126,32 +128,60 @@ namespace Business.Services
         /// Rotation used by the refresh endpoint. The old token is marked revoked with reason
         /// RefreshTokenReasons.Rotated, which is how a later reuse of it is recognised as theft.
         /// </summary>
+        /// 
         public async Task<RefreshTokenDto> RotateRefreshTokenWithTrackingAsync(
-            string userId,
-            string incomingRefreshToken,
-            int daysValid = 0)
+        string userId,
+        string incomingRefreshToken,
+        int daysValid = 0)
         {
             if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(incomingRefreshToken))
                 return null;
+           
 
             var hash = RefreshTokenHasher.Hash(incomingRefreshToken);
             var match = await _repository.GetFirstOrDefault(r =>
                 r.UserId == userId &&
                 r.TokenHash == hash &&
                 r.CurrentState == ActiveState);
-
+         
             if (match == null)
                 return null;   // invalid or already revoked
 
-            await _repository.UpdateFields(match.Id, token =>
-            {
-                token.CurrentState = RevokedState;
-                token.RevokedAt = DateTime.UtcNow;
-                token.RevokedReason = RefreshTokenReasons.Rotated;
-            });
+            // "Revoke it only if it is still active" as ONE database command.
+            // If two requests arrive together, only one of them gets true here.
+            var iWon = await _tokenRepository.TryRevokeActiveAsync(match.Id, RefreshTokenReasons.Rotated);
+            if (!iWon)
+                return null;   // another request rotated this token a moment ago
 
             return await StoreNewTokenAsync(userId, ResolveDaysValid(daysValid));
         }
+
+        //public async Task<RefreshTokenDto> RotateRefreshTokenWithTrackingAsync(
+        //    string userId,
+        //    string incomingRefreshToken,
+        //    int daysValid = 0)
+        //{
+        //    if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(incomingRefreshToken))
+        //        return null;
+
+        //    var hash = RefreshTokenHasher.Hash(incomingRefreshToken);
+        //    var match = await _repository.GetFirstOrDefault(r =>
+        //        r.UserId == userId &&
+        //        r.TokenHash == hash &&
+        //        r.CurrentState == ActiveState);
+
+        //    if (match == null)
+        //        return null;   // invalid or already revoked
+
+        //    await _repository.UpdateFields(match.Id, token =>
+        //    {
+        //        token.CurrentState = RevokedState;
+        //        token.RevokedAt = DateTime.UtcNow;
+        //        token.RevokedReason = RefreshTokenReasons.Rotated;
+        //    });
+
+        //    return await StoreNewTokenAsync(userId, ResolveDaysValid(daysValid));
+        //}
     }
 }
 

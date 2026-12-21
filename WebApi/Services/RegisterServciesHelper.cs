@@ -451,6 +451,8 @@ namespace WebApi.Services
                   sp));  // 🔴 Pass IServiceProvider
             builder.Services.AddScoped<IShipmentAuditService, ShipmentAuditService>();
             builder.Services.AddScoped<ISecurityAuditLogRepository, SecurityAuditLogRepository>();
+            builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+
             //builder.Services.AddScoped<Business.Contracts.IEmailSender, EmailSenderService>();
             // Development without a working SendGrid key: write emails to the log instead of sending them
             var useLogEmail = env.IsDevelopment() &&
@@ -462,7 +464,7 @@ namespace WebApi.Services
             else
                 builder.Services.AddScoped<Business.Contracts.IEmailSender, EmailSenderService>();
             builder.Services.AddScoped<TokenService>();
-            builder.Services.AddScoped<GenericApiClient>();
+            //builder.Services.AddScoped<GenericApiClient>();
             builder.Services.AddScoped<IShipmentStateHandlerFactory, ShipmentStateHandlerFactory>();
             builder.Services.AddScoped<CreatedShipment>();
             builder.Services.AddScoped<ApproveShipment>();

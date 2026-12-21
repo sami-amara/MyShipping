@@ -481,7 +481,9 @@ namespace UI.Services
                     sp));  // 🔴 Pass IServiceProvider
             builder.Services.AddScoped<IShipmentAuditService, ShipmentAuditService>();
             builder.Services.AddScoped<ISecurityAuditLogRepository, SecurityAuditLogRepository>();
-            
+            builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+
+
             //builder.Services.AddScoped<IRateLimitEventLogger, RateLimitEventLogger>();
             builder.Services.AddScoped<IRateLimitEventLogger>(sp =>
             new RateLimitEventLogger(
