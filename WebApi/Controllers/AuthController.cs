@@ -215,6 +215,19 @@ namespace WebApi.Controllers
                     // password reset) simply mean the session is over.
                     if (storedToken.RevokedReason == RefreshTokenReasons.Rotated)
                     {
+
+                        // Rotated only moments ago: most likely the same person's second request racing the first
+                        // (two tabs, or two calls at once). Not theft, so ask the caller to retry.
+                        var rotatedAgo = storedToken.RevokedAt.HasValue
+                            ? DateTime.UtcNow - storedToken.RevokedAt.Value
+                            : TimeSpan.MaxValue;
+
+                        if (rotatedAgo <= RotationGracePeriod)
+                        {
+                            _securityLogger.LogTokenRefreshFailed("Refresh token was rotated moments ago (concurrent request)");
+                            return RefreshInProgress();
+                        }
+
                         await _securityLogger.LogTokenReuseDetected(storedToken.UserId, refreshToken);
                         await _refreshTokenService.RevokeAllUserTokensAsync(
                             storedToken.UserId, "Token reuse detected - possible theft");
@@ -258,9 +271,16 @@ namespace WebApi.Controllers
 
                 if (newTokenDto == null)
                 {
-                    _securityLogger.LogTokenRefreshFailed("Token rotation failed");
-                    return UnauthorizedError("Token rotation failed", "ROTATION_FAILED", "Unable to rotate refresh token");
+                    // Another request rotated this token between our check and now: same situation as above
+                    _securityLogger.LogTokenRefreshFailed("Token rotation lost to a concurrent request");
+                    return RefreshInProgress();
                 }
+
+                //if (newTokenDto == null)
+                //{
+                //    _securityLogger.LogTokenRefreshFailed("Token rotation failed");
+                //    return UnauthorizedError("Token rotation failed", "ROTATION_FAILED", "Unable to rotate refresh token");
+                //}
 
                 // Step 8: new refresh token cookie
                 SetRefreshTokenCookie(newTokenDto.Token, newTokenDto.Expires);
@@ -419,6 +439,16 @@ namespace WebApi.Controllers
             StatusCode(500, ApiResponse<object>.FailureResponse(
                 message: "An unexpected error occurred",
                 errors: new List<Error> { new Error("INTERNAL_ERROR", "Please try again later") }));
+
+        private static readonly TimeSpan RotationGracePeriod = TimeSpan.FromSeconds(10);
+
+        private IActionResult RefreshInProgress() =>
+            StatusCode(StatusCodes.Status409Conflict, ApiResponse<object>.FailureResponse(
+                message: "Refresh already in progress",
+                errors: new List<Error>
+                {
+            new Error("REFRESH_IN_PROGRESS", "This session was just renewed by another request. Please try again.")
+                }));
 
         private void SetRefreshTokenCookie(string token, DateTime expiresUtc) =>
             Response.Cookies.Append(RefreshCookieName, token, BuildRefreshCookieOptions(expiresUtc));
