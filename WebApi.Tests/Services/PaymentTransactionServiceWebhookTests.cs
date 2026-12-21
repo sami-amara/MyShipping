@@ -4,6 +4,7 @@ using Business.Contracts.Payments;
 using Business.Services;
 using DataAccessLayer.Contracts;
 using Domains;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using System.Linq.Expressions;
 
@@ -112,7 +113,7 @@ public class PaymentTransactionServiceWebhookTests
         out Mock<IGenericRepository<TbPaymentTransaction>> transactionRepoMock,
         out Mock<IGenericRepository<TbPaymentWebhookEvent>> webhookRepoMock,
         out Mock<ICurrentUser> currentUserMock)
-        //out Mock<IUserService> userServiceMock)
+        
     {
         transactions = new List<TbPaymentTransaction>();
         webhookEvents = new List<TbPaymentWebhookEvent>();
@@ -124,7 +125,7 @@ public class PaymentTransactionServiceWebhookTests
         var shipmentRepoMock = new Mock<IGenericRepository<TbShippment>>();
         webhookRepoMock = new Mock<IGenericRepository<TbPaymentWebhookEvent>>();
         var mapperMock = new Mock<IMapper>();
-        //userServiceMock = new Mock<IUserService>();
+        
         currentUserMock = new Mock<ICurrentUser>();
         var paymentGatewayFactoryMock = new Mock<IPaymentGatewayFactory>();
 
@@ -204,8 +205,8 @@ public class PaymentTransactionServiceWebhookTests
             shipmentRepoMock.Object,
             webhookRepoMock.Object,
             mapperMock.Object,
-            //userServiceMock.Object,
             currentUserMock.Object,
-            paymentGatewayFactoryMock.Object);
+            paymentGatewayFactoryMock.Object,
+            NullLogger<PaymentTransactionService>.Instance);
     }
 }
