@@ -22,10 +22,7 @@ public partial class ShippingContext : IdentityDbContext<ApplicationUser>
     {
     }
 
-    //public ShippingContext(DbContextOptions<ShippingContext> options)
-    //    : base(options)
-    //{
-    //}
+    
     // ✅ Inject IHttpContextAccessor here (optional = null for migrations/design-time)
     public ShippingContext(
         DbContextOptions<ShippingContext> options,
@@ -519,9 +516,12 @@ public partial class ShippingContext : IdentityDbContext<ApplicationUser>
 
 
 
-            entity.Property(e => e.Token)
-              .IsRequired()
-              .HasMaxLength(256);
+            //entity.Property(e => e.Token)
+            //  .IsRequired()
+            //  .HasMaxLength(256);
+            entity.Property(e => e.TokenHash)
+            .IsRequired()
+            .HasMaxLength(64);
             // ✅ Define foreign key constraint without navigation property
             entity.HasOne<ApplicationUser>()  // No navigation, just constraint
                 .WithMany()  // User can have many tokens
@@ -529,8 +529,9 @@ public partial class ShippingContext : IdentityDbContext<ApplicationUser>
                 .OnDelete(DeleteBehavior.Cascade);  // Delete tokens when user is deleted
 
             // Index for faster lookups
-            entity.HasIndex(e => e.Token).IsUnique();
+            entity.HasIndex(e => e.TokenHash).IsUnique();   // replaces the old unique index on Token
             entity.HasIndex(e => e.UserId);
+
 
         });
 

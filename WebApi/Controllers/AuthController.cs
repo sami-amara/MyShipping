@@ -2,14 +2,15 @@
 using Business.Contracts;
 using Business.Contracts.Logging;
 using Business.DTOS;
+using Business.Services.Logging;
 using Domains;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore.Migrations;
 using System.Security.Claims;
 using WebApi.Models;
 using WebApi.Services;
-using Business.Services.Logging;
 
 namespace WebApi.Controllers
 {
@@ -137,25 +138,41 @@ namespace WebApi.Controllers
                 // Claims carry the CURRENT roles from the database
                 var (claims, user) = await _userService.GetClaimsAsync(loginDto.Email);
 
+
+
                 var accessToken = _tokenService.GenerateAccessToken(claims);
                 var refreshToken = _tokenService.GenerateRefreshToken();
-                var expires = DateTime.UtcNow.AddDays(RefreshTokenDays);
 
-                // Revokes the user's previous active refresh tokens and stores the new one
-                await _refreshTokenService.RefreshToken(new RefreshTokenDto
-                {
-                    Token = refreshToken,
-                    UserId = user.Id.ToString(),
-                    Expires = expires,
-                    CurrentState = 1
-                });
+                //var expires = DateTime.UtcNow.AddDays(RefreshTokenDays);
 
-                SetRefreshTokenCookie(refreshToken, expires);
+                //// Revokes the user's previous active refresh tokens and stores the new one
+                //await _refreshTokenService.RefreshToken(new RefreshTokenDto
+                //{
+                //    Token = refreshToken,
+                //    UserId = user.Id.ToString(),
+                //    Expires = expires,
+                //    CurrentState = 1
+                //});
+
+                //SetRefreshTokenCookie(refreshToken, expires);
+
+                //return Ok(new LoginResponse
+                //{
+                //    AccessToken = accessToken,
+                //    RefreshToken = refreshToken
+                //});
+
+                //var accessToken = _tokenService.GenerateAccessToken(claims);
+
+                // The service creates the token, stores only its hash, and hands back the real token once
+                var refresh = await _refreshTokenService.IssueRefreshTokenAsync(user.Id.ToString(), daysValid: RefreshTokenDays);
+
+                SetRefreshTokenCookie(refresh.Token, refresh.Expires);
 
                 return Ok(new LoginResponse
                 {
                     AccessToken = accessToken,
-                    RefreshToken = refreshToken
+                    RefreshToken = refresh.Token      // the UI still needs this to set its own cookie
                 });
             }
             catch (Exception ex)
@@ -417,7 +434,6 @@ namespace WebApi.Controllers
         };
     }
 }
-
 
 
 
