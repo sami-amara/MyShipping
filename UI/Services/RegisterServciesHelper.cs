@@ -63,21 +63,39 @@ namespace UI.Services
                 client.DefaultRequestHeaders.Accept.Add(
                     new MediaTypeWithQualityHeaderValue("application/json"));
             })
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            .ConfigurePrimaryHttpMessageHandler(() =>
             {
-                UseCookies = true,
-                CookieContainer = new System.Net.CookieContainer(),
-                AllowAutoRedirect = false,
-                ServerCertificateCustomValidationCallback =
-                    HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+                 var handler = new HttpClientHandler
+                 {
+                     UseCookies = false,          // each request stands alone: no cookie jar shared between users
+                     AllowAutoRedirect = false
+                 };
+
+                 // Development only: the local API uses a self-made certificate.
+                 // Outside Development the real certificate is checked normally.
+                 if (env.IsDevelopment())
+                 {
+                     handler.ServerCertificateCustomValidationCallback =
+                         HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
+                 }
+
+                 return handler;
             });
+            //.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            //{
+            //    UseCookies = true,
+            //    CookieContainer = new System.Net.CookieContainer(),
+            //    AllowAutoRedirect = false,
+            //    ServerCertificateCustomValidationCallback =
+            //        HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+            //});
 
             // ═══════════════════════════════════════════════════════════════
             // Payment Gateway HttpClient Configuration
             // ═══════════════════════════════════════════════════════════════
 
-            builder.Services.AddHttpClient("PayPal");
-            builder.Services.AddHttpClient("Stripe");
+            //builder.Services.AddHttpClient("PayPal");
+            //builder.Services.AddHttpClient("Stripe");
          
 
             builder.Services.AddHttpContextAccessor();
