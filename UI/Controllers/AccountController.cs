@@ -532,6 +532,8 @@ namespace UI.Controllers
                 TempData["UpdateSuccessTitle"] = ResourceTextHelper.L("UpdateSuccessTitle", "Updated Successfully.");
                 TempData["UpdateSuccessMessage"] = ResourceTextHelper.L("PasswordChangedSuccessMessage", "Password changed successfully.");
 
+                await EndOtherSessionsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier));
+
                 try
                 {
                     var appUser = await _userService.FindByEmailAsync(userEmail);
@@ -789,6 +791,8 @@ namespace UI.Controllers
                     return RedirectToAction(nameof(Settings));
                 }
 
+                await EndOtherSessionsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier));
+
                 TempData["MessageType"] = MessageType.UpdateSuccess;
                 return RedirectToAction(nameof(Settings));
             }
@@ -959,6 +963,33 @@ namespace UI.Controllers
         // Helpers
         // ═══════════════════════════════════════════════════════════════
 
+
+        /// <summary>
+        /// Cancels every refresh token of the user and gives THIS browser a fresh one,
+        /// so the person stays signed in here while any stolen or old token stops working.
+        /// </summary>
+        private async Task EndOtherSessionsAsync(string? userId)
+        {
+            if (string.IsNullOrEmpty(userId)) return;
+
+            try
+            {
+                var fresh = await _refreshTokenService.IssueRefreshTokenAsync(userId, daysValid: 7);
+
+                Response.Cookies.Append("RefreshToken", fresh.Token, new CookieOptions
+                {
+                    HttpOnly = true,
+                    Secure = true,
+                    SameSite = SameSiteMode.None,
+                    Expires = fresh.Expires
+                });
+            }
+            catch (Exception ex)
+            {
+                // The password change or sign-out itself already succeeded, so only log this
+                _logger.LogError(ex, "Could not replace the refresh token for user {UserId}", userId);
+            }
+        }
         private void SetUpdateFailed(string messageKey, string messageFallback)
         {
             TempData["MessageType"] = MessageType.UpdateFailed;
