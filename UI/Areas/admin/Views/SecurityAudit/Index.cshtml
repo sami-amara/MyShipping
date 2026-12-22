@@ -1,8 +1,257 @@
-﻿@{
+﻿@using Business.Constants
+@using Business.Services.Logging
+@using UI.Helpers
+@{
+    ViewData["Title"] = Labels.SecurityAudit;
+
+    var stats = ViewBag.Stats as SecurityAuditStats ?? new SecurityAuditStats();
+    var patterns = ViewBag.AggregatedEvents as List<AggregatedSecurityEvent> ?? new List<AggregatedSecurityEvent>();
+
+    var tiles = new[]
+    {
+        (Label: ResourceTextHelper.L("CriticalEvents", "Critical events"), Value: stats.CriticalEvents, Tone: "danger"),
+        (Label: ResourceTextHelper.L("HighRiskEvents", "High risk events"), Value: stats.HighRiskEvents, Tone: "warning"),
+        (Label: ResourceTextHelper.L("UnreviewedEvents", "Unreviewed"), Value: stats.UnreviewedEvents, Tone: "info"),
+        (Label: ResourceTextHelper.L("TotalEvents", "Total events"), Value: stats.TotalEvents, Tone: "secondary")
+    };
+
+    var breakdown = new[]
+    {
+        (EventType: SecurityEventTypes.RateLimitBreach, Count: stats.RateLimitBreaches),
+        (EventType: SecurityEventTypes.LoginFailed, Count: stats.FailedLogins),
+        (EventType: SecurityEventTypes.TokenReuseDetected, Count: stats.TokenReuseEvents),
+        (EventType: SecurityEventTypes.AccountLocked, Count: stats.AccountLockouts)
+    };
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title"><i class="mdi mdi-shield-check-outline me-2"></i>@Labels.SecurityAudit</h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item">@Labels.Configurations</li>
+                <li class="breadcrumb-item active" aria-current="page">@Labels.SecurityAudit</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <p class="text-muted">@ResourceTextHelper.L("SecurityAuditDescription", "Monitor suspicious activity, rate limit breaches and security incidents. Numbers cover the last 24 hours. Times are UTC.")</p>
+
+            <div class="row g-3 mb-4">
+                @foreach (var tile in tiles)
+                {
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded p-3 h-100">
+                            <div class="text-muted small">@tile.Label</div>
+                            <div class="fs-2 fw-bold text-@tile.Tone">@tile.Value</div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <a class="btn btn-gradient-primary me-2"
+               href="@Url.Action("Unreviewed", "SecurityAudit", new { area = "admin" })">
+                <i class="mdi mdi-clipboard-check-outline me-1"></i>@ResourceTextHelper.L("ReviewUnreviewed", "Review unreviewed events")
+            </a>
+            <a class="btn btn-outline-danger"
+               href="@Url.Action("Critical", "SecurityAudit", new { area = "admin" })">
+                <i class="mdi mdi-alert-octagon-outline me-1"></i>@ResourceTextHelper.L("ViewCritical", "View critical events")
+            </a>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h4 class="card-title">@ResourceTextHelper.L("EventBreakdown", "Event breakdown")</h4>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>@ResourceTextHelper.L("EventType", "Event type")</th>
+                            <th>@ResourceTextHelper.L("Events", "Events")</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in breakdown)
+                        {
+                            var badge = GetEventBadge(row.EventType);
+                            <tr>
+                                <td>
+                                    <span class="badge-soft badge-soft-@badge.Tone"><i class="mdi @badge.Icon"></i>@badge.Text</span>
+                                </td>
+                                <td><strong>@row.Count</strong></td>
+                                <td class="text-end">
+                                    <a class="btn btn-sm btn-outline-secondary"
+                                       href="@Url.Action("ByType", "SecurityAudit", new { area = "admin", eventType = row.EventType })">
+                                        @ResourceTextHelper.L("View", "View")
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h4 class="card-title">@ResourceTextHelper.L("EventPatterns", "Event patterns")</h4>
+            <p class="text-muted">@ResourceTextHelper.L("EventPatternsHelp", "Repeated events grouped by type, email and IP address.")</p>
+
+            @if (patterns.Any())
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>@ResourceTextHelper.L("EventType", "Event type")</th>
+                                <th>@Labels.Email</th>
+                                <th>@Labels.IPAddress</th>
+                                <th>@ResourceTextHelper.L("Attempts", "Attempts")</th>
+                                <th>@ResourceTextHelper.L("FirstSeenUtc", "First seen (UTC)")</th>
+                                <th>@ResourceTextHelper.L("LastSeenUtc", "Last seen (UTC)")</th>
+                                <th>@ResourceTextHelper.L("Severity", "Severity")</th>
+                                <th>@Labels.Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in patterns.Take(25))
+                            {
+                                var badge = GetEventBadge(item.EventType);
+                                <tr>
+                                    <td>
+                                        <span class="badge-soft badge-soft-@badge.Tone" title="@item.EventType">
+                                            <i class="mdi @badge.Icon"></i>@badge.Text
+                                        </span>
+                                    </td>
+                                    <td>
+                                        @if (HasValue(item.Email))
+                                        {
+                                            <span>@item.Email</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (HasValue(item.IpAddress))
+                                        {
+                                            <code>@item.IpAddress</code>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td><strong>@item.AttemptCount</strong></td>
+                                    <td class="text-nowrap"><small>@item.FirstAttempt.ToString("yyyy-MM-dd HH:mm")</small></td>
+                                    <td class="text-nowrap"><small>@item.LastAttempt.ToString("yyyy-MM-dd HH:mm")</small></td>
+                                    <td>@ShipmentHelpers.SeverityBadge(item.Severity)</td>
+                                    <td>
+                                        @if (item.IsReviewed)
+                                        {
+                                            <span class="badge-soft badge-soft-success"><i class="mdi mdi-check-circle-outline"></i>@ResourceTextHelper.L("Reviewed", "Reviewed")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-soft badge-soft-warning"><i class="mdi mdi-clock-outline"></i>@ResourceTextHelper.L("Unreviewed", "Unreviewed")</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        <a class="btn btn-sm btn-outline-secondary" href="@GetDetailsUrl(item)">
+                                            @ResourceTextHelper.L("View", "View")
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-info mb-0">
+                    <strong><i class="mdi mdi-information-outline me-1"></i>@ResourceTextHelper.L("NoSecurityEvents", "No security events")</strong><br />
+                    @ResourceTextHelper.L("NoSecurityEventsLast24h", "Nothing to report in the last 24 hours.")
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+
+@await Html.PartialAsync("_AlertMessage")
+
+@functions {
+    // One place decides how each event type looks, like GetActionBadge in Audit Logs.
+    (string Tone, string Icon, string Text) GetEventBadge(string eventType) => eventType switch
+    {
+        SecurityEventTypes.RateLimitBreach => ("warning", "mdi-speedometer", ResourceTextHelper.L("EventRateLimit", "Rate limit")),
+        SecurityEventTypes.LoginFailed => ("warning", "mdi-alert-circle-outline", ResourceTextHelper.L("EventFailedLogin", "Failed login")),
+        SecurityEventTypes.TokenReuseDetected => ("danger", "mdi-shield-alert-outline", ResourceTextHelper.L("EventTokenReuse", "Token reuse")),
+        SecurityEventTypes.AccountLocked => ("danger", "mdi-lock", ResourceTextHelper.L("EventAccountLocked", "Account locked")),
+        _ => ("neutral", "mdi-information-outline", eventType)
+    };
+
+    // The service stores "unknown" when an email or IP is missing
+    static bool HasValue(string? value) => !string.IsNullOrWhiteSpace(value) && value != "unknown";
+
+    // Open the most useful list for this row: by email, else by IP, else by type
+    string GetDetailsUrl(AggregatedSecurityEvent item)
+    {
+        var url = HasValue(item.Email)
+            ? Url.Action("ByEmail", "SecurityAudit", new { area = "admin", email = item.Email })
+            : HasValue(item.IpAddress)
+                ? Url.Action("ByIp", "SecurityAudit", new { area = "admin", ipAddress = item.IpAddress })
+                : Url.Action("ByType", "SecurityAudit", new { area = "admin", eventType = item.EventType });
+
+        return url ?? "#";
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @{
     ViewData["Title"] = "Security Audit Dashboard";
-    var stats = ViewBag.Stats as dynamic;
-    var unreviewedEvents = ViewBag.UnreviewedEvents as dynamic;
-    var criticalEvents = ViewBag.CriticalEvents as dynamic;
+    var stats = ViewBag.Stats as Business.Services.Logging.SecurityAuditStats ?? new Business.Services.Logging.SecurityAuditStats();
+    var unreviewedEvents = ViewBag.UnreviewedEvents as IEnumerable<DataAccessLayer.Models.SecurityAuditLog>
+        ?? Enumerable.Empty<DataAccessLayer.Models.SecurityAuditLog>();
+    var criticalEvents = ViewBag.CriticalEvents as IEnumerable<DataAccessLayer.Models.SecurityAuditLog>
+        ?? Enumerable.Empty<DataAccessLayer.Models.SecurityAuditLog>();
 }
 
 <div class="container-fluid mt-4">
@@ -106,7 +355,7 @@
     </div>
 
     <!-- Recent Events Table -->
-    @if (unreviewedEvents != null && ((IEnumerable<object>)unreviewedEvents).Any())
+    @if (unreviewedEvents.Any())
     {
         <div class="row">
             <div class="col-12">
@@ -200,4 +449,4 @@
             </div>
         </div>
     }
-</div>
+</div> *@
