@@ -213,37 +213,61 @@ namespace UI.Areas.Admin.Controllers
             }
         }
 
-        /// <summary>
-        /// Mark a security event as reviewed by admin.
-        /// </summary>
+
+        ///// <summary>
+        ///// Mark a security event as reviewed by admin.
+        ///// </summary>
         [HttpPost("mark-reviewed/{eventId}")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> MarkReviewed(Guid eventId, string adminNotes = "")
         {
             try
             {
                 var success = await _securityAuditService.MarkAsReviewedAsync(eventId, adminNotes);
+                if (!success)
+                    return NotFound();
 
-                if (success)
-                {
-                    TempData["AlertType"] = "success";
-                    TempData["AlertMessage"] = "✅ Event marked as reviewed.";
-                }
-                else
-                {
-                    TempData["AlertType"] = "warning";
-                    TempData["AlertMessage"] = "⚠️ Could not find event to review.";
-                }
-
-                return RedirectToAction("Index");
+                // The page reloads after this call and shows the message
+                TempData["AlertType"] = "success";
+                TempData["AlertMessage"] = "Event marked as reviewed.";
+                return Ok();
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "🔴 Error marking event as reviewed: {EventId}", eventId);
-                TempData["AlertType"] = "error";
-                TempData["AlertMessage"] = "Error processing request.";
-                return RedirectToAction("Index");
+                return StatusCode(500);
             }
         }
+
+
+        //[HttpPost("mark-reviewed/{eventId}")]
+        //public async Task<IActionResult> MarkReviewed(Guid eventId, string adminNotes = "")
+        //{
+        //    try
+        //    {
+        //        var success = await _securityAuditService.MarkAsReviewedAsync(eventId, adminNotes);
+
+        //        if (success)
+        //        {
+        //            TempData["AlertType"] = "success";
+        //            TempData["AlertMessage"] = "✅ Event marked as reviewed.";
+        //        }
+        //        else
+        //        {
+        //            TempData["AlertType"] = "warning";
+        //            TempData["AlertMessage"] = "⚠️ Could not find event to review.";
+        //        }
+
+        //        return RedirectToAction("Index");
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        _logger.LogError(ex, "🔴 Error marking event as reviewed: {EventId}", eventId);
+        //        TempData["AlertType"] = "error";
+        //        TempData["AlertMessage"] = "Error processing request.";
+        //        return RedirectToAction("Index");
+        //    }
+        //}
     }
 }
 

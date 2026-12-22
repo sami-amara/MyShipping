@@ -1,8 +1,288 @@
-﻿@model IEnumerable<DataAccessLayer.Models.SecurityAuditLog>
+﻿@using UI.Helpers
+@model IEnumerable<DataAccessLayer.Models.SecurityAuditLog>
+@{
+    ViewData["Title"] = ViewBag.ViewTitle ?? Labels.SecurityAudit;
+
+    var events = Model ?? Enumerable.Empty<DataAccessLayer.Models.SecurityAuditLog>();
+    var pager = ViewBag.PaginationInfo as UI.Models.PaginationInfo ?? new UI.Models.PaginationInfo();
+    var filterType = ViewBag.FilterType as string;
+    var filterValue = ViewBag.FilterValue as string;
+    var dashboardUrl = Url.Action("Index", "SecurityAudit", new { area = "admin" });
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title"><i class="mdi mdi-shield-check-outline me-2"></i>@ViewData["Title"]</h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item">@Labels.Configurations</li>
+                <li class="breadcrumb-item"><a href="@dashboardUrl">@Labels.SecurityAudit</a></li>
+                <li class="breadcrumb-item active" aria-current="page">@ViewData["Title"]</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div class="text-muted">
+                    @if (!string.IsNullOrEmpty(filterType))
+                    {
+                        <span>@ResourceTextHelper.L("FilteredBy", "Filtered by") <strong>@filterType</strong>: <code>@filterValue</code></span>
+                    }
+                    else
+                    {
+                        <span>@ResourceTextHelper.L("TimesAreUtc", "Times are UTC.")</span>
+                    }
+                </div>
+                <a class="btn btn-outline-secondary" href="@dashboardUrl">
+                    <i class="mdi mdi-arrow-left me-1"></i>@ResourceTextHelper.L("BackToDashboard", "Back to dashboard")
+                </a>
+            </div>
+
+            @if (events.Any())
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>@ResourceTextHelper.L("TimeUtc", "Time (UTC)")</th>
+                                <th>@ResourceTextHelper.L("EventType", "Event type")</th>
+                                <th>@ResourceTextHelper.L("Severity", "Severity")</th>
+                                <th>@Labels.Email</th>
+                                <th>@Labels.IPAddress</th>
+                                <th>@ResourceTextHelper.L("Description", "Description")</th>
+                                <th>@ResourceTextHelper.L("CorrelationId", "Correlation ID")</th>
+                                <th>@Labels.Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var evt in events)
+                            {
+                                <tr>
+                                    <td class="text-nowrap"><small>@evt.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")</small></td>
+                                    <td><code>@evt.EventType</code></td>
+                                    <td>@ShipmentHelpers.SeverityBadge(evt.Severity)</td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(evt.Email))
+                                        {
+                                            <a class="link-secondary"
+                                               href="@Url.Action("ByEmail", "SecurityAudit", new { area = "admin", email = evt.Email })">@evt.Email</a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(evt.IpAddress))
+                                        {
+                                            <a class="link-secondary"
+                                               href="@Url.Action("ByIp", "SecurityAudit", new { area = "admin", ipAddress = evt.IpAddress })"><code>@evt.IpAddress</code></a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td class="text-wrap"><small>@evt.Description</small></td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(evt.CorrelationId))
+                                        {
+                                            <small class="font-monospace" title="@evt.CorrelationId">
+                                                @(evt.CorrelationId.Length > 10 ? evt.CorrelationId.Substring(0, 10) + "..." : evt.CorrelationId)
+                                            </small>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (evt.IsReviewed)
+                                        {
+                                            <span class="badge-soft badge-soft-success" title="@evt.AdminNotes">
+                                                <i class="mdi mdi-check-circle-outline"></i>@ResourceTextHelper.L("Reviewed", "Reviewed")
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-soft badge-soft-warning">
+                                                <i class="mdi mdi-clock-outline"></i>@ResourceTextHelper.L("New", "New")
+                                            </span>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        @if (!evt.IsReviewed)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-success review-btn"
+                                                    data-event-id="@evt.Id"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#reviewModal"
+                                                    title="@ResourceTextHelper.L("MarkReviewed", "Mark as reviewed")">
+                                                <i class="mdi mdi-check"></i>
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (pager.TotalPages > 1)
+                {
+                    <nav aria-label="@ViewData["Title"]" class="mt-4">
+                        <ul class="pagination justify-content-center">
+                            <li class="page-item @(pager.HasPrevious ? "" : "disabled")">
+                                <a class="page-link" href="@GetPageUrl(pager.PrevPage, pager.PageSize)">@ResourceTextHelper.L("Previous", "Previous")</a>
+                            </li>
+                            @for (var i = pager.Start; i <= pager.End; i++)
+                            {
+                                <li class="page-item @(i == pager.Page ? "active" : "")">
+                                    <a class="page-link" href="@GetPageUrl(i, pager.PageSize)">@i</a>
+                                </li>
+                            }
+                            <li class="page-item @(pager.HasNext ? "" : "disabled")">
+                                <a class="page-link" href="@GetPageUrl(pager.NextPage, pager.PageSize)">@ResourceTextHelper.L("Next", "Next")</a>
+                            </li>
+                        </ul>
+                    </nav>
+                }
+
+                <p class="text-center text-muted small mb-0">
+                    @string.Format(ResourceTextHelper.L("RecordsPageOf", "{0} records, page {1} of {2}"), pager.TotalCount, pager.Page, pager.TotalPages)
+                </p>
+            }
+            else
+            {
+                <div class="alert alert-info mb-0">
+                    <strong><i class="mdi mdi-information-outline me-1"></i>@ResourceTextHelper.L("NoEventsFound", "No events found")</strong><br />
+                    @ResourceTextHelper.L("NoEventsMatch", "There are no security events matching your criteria.")
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- Review modal -->
+<div class="modal fade" id="reviewModal" tabindex="-1" aria-labelledby="reviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="reviewModalLabel">
+                    <i class="mdi mdi-check-circle-outline me-1"></i>@ResourceTextHelper.L("MarkEventReviewed", "Mark event as reviewed")
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="reviewForm">
+                <div class="modal-body">
+                    <input type="hidden" id="eventId" />
+                    <div class="mb-3">
+                        <label for="adminNotes" class="form-label">@ResourceTextHelper.L("AdminNotes", "Admin notes (optional)")</label>
+                        <textarea class="form-control" id="adminNotes" rows="3"
+                                  placeholder="@ResourceTextHelper.L("AdminNotesHint", "Add notes about this incident...")"></textarea>
+                    </div>
+                    <div id="reviewError" class="alert alert-danger d-none mb-0">
+                        @ResourceTextHelper.L("ReviewFailed", "Could not mark the event as reviewed. Please try again.")
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">@ResourceTextHelper.L("Cancel", "Cancel")</button>
+                    <button type="submit" class="btn btn-success">
+                        <i class="mdi mdi-check me-1"></i>@ResourceTextHelper.L("MarkReviewed", "Mark as reviewed")
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_AlertMessage")
+
+@section Scripts {
+    <script>
+        const reviewModal = document.getElementById('reviewModal');
+        const reviewError = document.getElementById('reviewError');
+
+              // Remember which event the modal is for
+                document.querySelectorAll('.review-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                document.getElementById('eventId').value = btn.dataset.eventId;
+                document.getElementById('adminNotes').value = '';
+                        reviewError.classList.add('d-none');
+            });
+        });
+
+            document.getElementById('reviewForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            // The layout renders one anti-forgery token for the whole page
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? '';
+                   const eventId = document.getElementById('eventId').value;
+
+                    try {
+                     const response = await fetch(`/admin/security-audit/mark-reviewed/${encodeURIComponent(eventId)}`, {
+                           method: 'POST',
+                        headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                            'RequestVerificationToken': token
+                            },
+                    body: new URLSearchParams({ adminNotes: document.getElementById('adminNotes').value })
+                });
+
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+                    bootstrap.Modal.getInstance(reviewModal).hide();
+                    location.reload();
+                } catch (error) {
+                console.error('Mark reviewed failed:', error);
+                reviewError.classList.remove('d-none');
+                    }
+                });
+    </script>
+}
+
+@functions {
+    // Same list, another page. Filters (email, IP, type) are already in the current route values.
+    string GetPageUrl(int pageNumber, int pageSize)
+    {
+        var routeValues = new RouteValueDictionary(ViewContext.RouteData.Values)
+        {
+            ["pageNumber"] = pageNumber,
+            ["pageSize"] = pageSize
+        };
+
+        var action = ViewContext.RouteData.Values["action"]?.ToString();
+        var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+        return Url.Action(action, controller, routeValues) ?? "#";
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @model IEnumerable<DataAccessLayer.Models.SecurityAuditLog>
 
 @{
     ViewData["Title"] = ViewBag.ViewTitle ?? "Security Events";
-    var paginationInfo = ViewBag.PaginationInfo as UI.Models.PaginationInfo;
+    var paginationInfo = ViewBag.PaginationInfo as UI.Models.PaginationInfo ?? new UI.Models.PaginationInfo();
     var filterType = ViewBag.FilterType as string;
     var filterValue = ViewBag.FilterValue as string;
 }
@@ -327,7 +607,7 @@
             routeValues["id"] = filterValue; // For ByType, ByIp, ByEmail routes
         }
 
-        return Url.Action(currentAction, currentController, routeValues);
+        return Url.Action(currentAction, currentController, routeValues) ?? string.Empty;
     }
 }
 
@@ -343,3 +623,4 @@
 
 
 
+ *@
