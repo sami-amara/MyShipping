@@ -1,4 +1,6 @@
-﻿@{
+﻿@* 
+
+@{
     ViewData["Title"] = "Security Audit Dashboard";
     var stats = ViewBag.Stats as dynamic;
     var aggregatedEvents = ViewBag.AggregatedEvents as List<Business.Services.Logging.AggregatedSecurityEvent>;
@@ -205,4 +207,4 @@
             new bootstrap.Tooltip(el);
         });
     </script>
-}
+} *@
