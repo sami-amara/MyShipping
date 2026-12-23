@@ -141,6 +141,22 @@
                 var normalized = String(key || '').replace(/\s+/g, '').toLowerCase();
                 return localizedStatusLabels[normalized] || data.labels?.unknown || key;
             });
+            // One fixed color per status, so no two slices look the same
+            var statusColorMap = {
+                created: '#adb5bd',
+                updated: '#4facfe',
+                approved: '#b66dff',
+                readyforshipping: '#7e57c2',
+                shipped: '#2196f3',
+                delivered: '#1bcfb4',
+                cancelled: '#fe7c96',
+                returned: '#ffaf00',
+                refunded: '#f4a261'
+            };
+            var statusColors = rawStatusKeys.map(function (key) {
+                return statusColorMap[String(key || '').replace(/\s+/g, '').toLowerCase()] || '#ced4da';
+            });
+
 
             var statusChart = new Chart(ctx2.getContext('2d'), {
                 type: 'doughnut',
@@ -148,13 +164,14 @@
                     labels: statusLabels,
                     datasets: [{
                         data: Object.values(data.statusData),
-                        backgroundColor: [
-                            'rgb(255, 99, 132)',
-                            'rgb(54, 162, 235)',
-                            'rgb(255, 205, 86)',
-                            'rgb(75, 192, 192)',
-                            'rgb(153, 102, 255)'
-                        ],
+                        backgroundColor: statusColors,
+                        // backgroundColor: [
+                        //     'rgb(255, 99, 132)',
+                        //     'rgb(54, 162, 235)',
+                        //     'rgb(255, 205, 86)',
+                        //     'rgb(75, 192, 192)',
+                        //     'rgb(153, 102, 255)'
+                        // ],
                         borderWidth: 0
                     }]
                 },
