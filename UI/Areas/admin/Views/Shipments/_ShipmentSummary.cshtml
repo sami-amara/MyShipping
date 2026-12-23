@@ -1,0 +1,41 @@
+﻿@using Business.DTOS
+@using Business.Services.Shipment
+@using Business.Constants
+@model Business.DTOS.ShippmentDto
+
+@{
+    var isPaid = Model?.IsPaid ?? false;
+    var isRefunded = Model?.CurrentState == (int)ShipmentStatusEnum.Refunded;
+}
+
+<div class="border rounded p-3 mb-4">
+    <dl class="row mb-0">
+        <dt class="col-sm-3">@(AppResource.Labels.TrackingNumber ?? "Tracking Number")</dt>
+        <dd class="col-sm-9"><code>@(Model?.TrackingNumber?.ToString("F0") ?? "-")</code></dd>
+
+        <dt class="col-sm-3">@(AppResource.Labels.Sender ?? "Sender")</dt>
+        <dd class="col-sm-9">@(Model?.UserSender?.SenderName ?? "-")</dd>
+
+        <dt class="col-sm-3">@(AppResource.Labels.Receiver ?? "Receiver")</dt>
+        <dd class="col-sm-9">@(Model?.UserReceiver?.ReceiverName ?? "-")</dd>
+
+        <dt class="col-sm-3">@(AppResource.Labels.CurrentStatus ?? "Current Status")</dt>
+        <dd class="col-sm-9">
+            <span class="d-inline-flex gap-2 align-items-center">
+                @ShipmentHelpers.StatusBadge(Model)
+                @if (isPaid)
+                {
+                    <span class="badge-soft badge-soft-success"><i class="mdi mdi-check-circle-outline"></i>@(AppResource.Labels.Paid ?? "Paid")</span>
+                }
+                else if (isRefunded)
+                {
+                    <span class="badge-soft badge-soft-warning"><i class="mdi mdi-cash-refund"></i>@(AppResource.Labels.Refunded ?? "Refunded")</span>
+                }
+                else
+                {
+                    <span class="badge-soft badge-soft-neutral"><i class="mdi mdi-close-circle-outline"></i>@(AppResource.Labels.UnPaid ?? "Unpaid")</span>
+                }
+            </span>
+        </dd>
+    </dl>
+</div>

@@ -1,5 +1,104 @@
 @using Business.DTOS
 @using Business.Services.Shipment
+@using Business.Constants
+@model Business.DTOS.ShippmentDto
+
+@{
+    Layout = "~/Areas/admin/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = ResourceTextHelper.L("CancelShipmentTitle", "Cancel Shipment");
+
+    var state = Model?.CurrentState ?? 0;
+    var canCancel = state == (int)ShipmentStatusEnum.Created
+                 || state == (int)ShipmentStatusEnum.Updated
+                 || state == (int)ShipmentStatusEnum.Approved
+                 || state == (int)ShipmentStatusEnum.ReadyForShipping;
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title">
+            <span class="page-title-icon bg-gradient-primary text-white me-2">
+                <i class="mdi mdi-close-circle"></i>
+            </span>@ViewData["Title"]
+        </h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a asp-action="List" asp-controller="Shipments">@AppResource.Labels.Shipments</a></li>
+                <li class="breadcrumb-item active" aria-current="page">@ViewData["Title"]</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            @await Html.PartialAsync("_ShipmentSummary", Model)
+
+            <input type="hidden" name="Id" value="@Model?.Id" />
+
+            @if (canCancel)
+            {
+                <div class="mb-3">
+                    <label for="cancelReason" class="form-label fw-bold">
+                        @(AppResource.Labels.CancellationReason ?? "Cancellation reason") <span class="text-danger">*</span>
+                    </label>
+                    <textarea id="cancelReason" name="cancelReason" class="form-control" rows="3" required
+                              placeholder="@(AppResource.Labels.CancellationReasonPlaceholder ?? "Why is this shipment being cancelled?")"></textarea>
+                    <div class="form-text">@ResourceTextHelper.L("ReasonAuditNote", "This reason is saved permanently in the shipment's history.")</div>
+                </div>
+
+                <div class="alert alert-warning">
+                    <i class="mdi mdi-alert-outline"></i>
+                    @ResourceTextHelper.L("CancelShipmentNote", "Cancelling marks this shipment as cancelled. This cannot be undone.")
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button id="btnCancel" type="button" class="btn btn-gradient-danger" data-target-state="7">
+                        <i class="mdi mdi-close-circle"></i> @ResourceTextHelper.L("CancelShipmentAction", "Cancel shipment")
+                    </button>
+                    <a asp-action="Show" asp-route-id="@Model?.Id" class="btn btn-outline-secondary">@(AppResource.Labels.Back ?? "Back")</a>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-warning">
+                    <i class="mdi mdi-alert-circle-outline"></i>
+                    @ResourceTextHelper.L("CancelShipmentNotAllowed", "A shipment can only be cancelled before it is shipped.")
+                </div>
+                <a asp-action="Show" asp-route-id="@Model?.Id" class="btn btn-outline-secondary">@(AppResource.Labels.Back ?? "Back")</a>
+            }
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_AlertMessage")
+
+@section Scripts {
+    <script src="~/Modules/AppHelper.js"></script>
+    <script src="~/Modules/ShipmentApiClient.js" asp-append-version="true"></script>
+    <script src="~/Modules/ShipmentService.js" asp-append-version="true"></script>
+    <script src="~/Modules/UpdateStatus.js" asp-append-version="true"></script>
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @using Business.DTOS
+@using Business.Services.Shipment
 @model Business.DTOS.ShippmentDto
 
 @{
@@ -31,23 +130,23 @@
 
             <form id="cancelForm" method="post" novalidate>
                 @Html.AntiForgeryToken()
-                <input type="hidden" name="Id" value="@Model.Id" />
+                <input type="hidden" name="Id" value="@Model?.Id" />
 
                 <div class="mb-3">
                     <label class="form-label">Shipment Details</label>
                     <dl class="row">
                         <dt class="col-sm-3">Tracking Number</dt>
-                        <dd class="col-sm-9">@Model.TrackingNumber</dd>
+                        <dd class="col-sm-9">@Model?.TrackingNumber</dd>
 
                         <dt class="col-sm-3">Sender</dt>
-                        <dd class="col-sm-9">@Model.UserSender?.SenderName</dd>
+                        <dd class="col-sm-9">@Model?.UserSender?.SenderName</dd>
 
                         <dt class="col-sm-3">Receiver</dt>
-                        <dd class="col-sm-9">@Model.UserReceiver?.ReceiverName</dd>
+                        <dd class="col-sm-9">@Model?.UserReceiver?.ReceiverName</dd>
 
                         <dt class="col-sm-3">Current Status</dt>
                         <dd class="col-sm-9">
-                            <span class="badge bg-warning">@((ShipmentStatusEnum)Model.CurrentState)</span>
+                            <span class="badge bg-warning">@((ShipmentStatusEnum?)Model?.CurrentState)</span>
                         </dd>
                     </dl>
                 </div>
@@ -83,3 +182,4 @@
     <script src="~/Modules/UpdateStatus.js"></script>
 
 }
+ *@
