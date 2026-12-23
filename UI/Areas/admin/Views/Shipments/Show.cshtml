@@ -1,4 +1,316 @@
-@using System.Text.Json
+@using Business.DTOS
+@using Business.Services.Shipment
+@using Business.Constants
+@model Business.DTOS.ShippmentDto
+
+@{
+    Layout = "~/Areas/admin/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = AppResource.Labels.ShipmentDetails ?? "Shipment Details";
+
+    var state = Model?.CurrentState ?? 0;
+    var isPaid = Model?.IsPaid ?? false;
+    var isAdmin = User.IsInRole(RoleNames.Admin);
+    var isReviewer = User.IsInRole(RoleNames.Reviewer);
+    var isOperation = User.IsInRole(RoleNames.Operation);
+    var isOperationManager = User.IsInRole(RoleNames.OperationManager);
+
+    bool Is(ShipmentStatusEnum s) => state == (int)s;
+
+    var canApprove = (Is(ShipmentStatusEnum.Created) || Is(ShipmentStatusEnum.Updated)) && isPaid && (isAdmin || isReviewer);
+    var canMarkReady = Is(ShipmentStatusEnum.Approved) && isPaid && (isAdmin || isOperation);
+    var canShip = Is(ShipmentStatusEnum.ReadyForShipping) && isPaid && (isAdmin || isOperationManager);
+    var canDeliver = Is(ShipmentStatusEnum.Shipped) && isPaid && (isAdmin || isOperationManager);
+    var canReturn = (Is(ShipmentStatusEnum.Shipped) || Is(ShipmentStatusEnum.Delivered)) && (isAdmin || isOperationManager);
+    var canCancel = (Is(ShipmentStatusEnum.Created) || Is(ShipmentStatusEnum.Updated) || Is(ShipmentStatusEnum.Approved) || Is(ShipmentStatusEnum.ReadyForShipping))
+                    && (isAdmin || isReviewer || isOperationManager);
+    var canRefund = isPaid && isAdmin
+                    && !Is(ShipmentStatusEnum.Shipped) && !Is(ShipmentStatusEnum.Delivered)
+                    && !Is(ShipmentStatusEnum.Cancelled) && !Is(ShipmentStatusEnum.Returned) && !Is(ShipmentStatusEnum.Refunded);
+    var canDelete = Is(ShipmentStatusEnum.Created) && !isPaid && isAdmin;
+
+    string Dash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    string Address(params string?[] parts) => Dash(string.Join(", ", parts.Where(p => !string.IsNullOrWhiteSpace(p))));
+    string Money(decimal? value) => value.HasValue ? string.Format(System.Globalization.CultureInfo.GetCultureInfo("en-US"), "{0:C}", value.Value) : "-";
+
+    // Who did what and when, oldest first
+    var history = new List<(string Icon, string Tone, string Label, DateTime? At, string? By, string? Reason)>
+    {
+        ("mdi-file-document-outline", "neutral", AppResource.Labels.Created ?? "Created", Model?.CreatedDate, Model?.CreatedByUserName, null),
+        ("mdi-check-circle", "primary", AppResource.Labels.Approved ?? "Approved", Model?.ApprovedAt, Model?.ApprovedByUserName, null),
+        ("mdi-package-variant", "primary", AppResource.Labels.ReadyForShipping ?? "Ready for Shipping", Model?.ReadyAt, Model?.ReadyByUserName, null),
+        ("mdi-truck-delivery", "info", AppResource.Labels.Shipped ?? "Shipped", Model?.ShippedAt, Model?.ShippedByUserName, null),
+        ("mdi-inbox-arrow-down", "success", AppResource.Labels.Delivered ?? "Delivered", Model?.DeliveredAt, Model?.DeliveredByUserName, null),
+        ("mdi-keyboard-return", "warning", AppResource.Labels.Returned ?? "Returned", Model?.ReturnedAt, Model?.ReturnedByUserName, Model?.ReturnReason),
+        ("mdi-close-circle", "danger", AppResource.Labels.Cancelled ?? "Cancelled", Model?.CancelledAt, Model?.CancelledByUserName, Model?.CancellationReason),
+        ("mdi-cash-refund", "warning", AppResource.Labels.Refunded ?? "Refunded", Model?.RefundedAt, Model?.RefundedByUserName, Model?.RefundReason),
+        ("mdi-delete", "danger", AppResource.Labels.Deleted ?? "Deleted", Model?.DeletedDate, Model?.DeletedByUserName, null)
+    }
+    .Where(e => e.At.HasValue && e.At.Value.Year > 1)
+    .OrderBy(e => e.At)
+    .ToList();
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title">
+            <span class="page-title-icon bg-gradient-primary text-white me-2">
+                <i class="mdi mdi-file-document-box"></i>
+            </span>@ViewData["Title"]
+        </h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a asp-action="List" asp-controller="Shipments">@AppResource.Labels.Shipments</a></li>
+                <li class="breadcrumb-item active" aria-current="page">@AppResource.Labels.Details</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <input type="hidden" id="shipmentId" value="@Model?.Id" />
+
+            @* Header: tracking number, status, payment and back button *@
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <div>
+                    <h4 class="card-title mb-1">@AppResource.Labels.TrackingNumber</h4>
+                    <code class="fs-6">@(Model?.TrackingNumber?.ToString("F0") ?? "-")</code>
+                    <div class="d-flex gap-2 align-items-center mt-2">
+                        @ShipmentHelpers.StatusBadge(Model)
+                        @if (isPaid)
+                        {
+                            <span class="badge-soft badge-soft-success"><i class="mdi mdi-check-circle-outline"></i>@(AppResource.Labels.Paid ?? "Paid")</span>
+                        }
+                        else if (Is(ShipmentStatusEnum.Refunded))
+                        {
+                            <span class="badge-soft badge-soft-warning"><i class="mdi mdi-cash-refund"></i>@(AppResource.Labels.Refunded ?? "Refunded")</span>
+                        }
+                        else
+                        {
+                            <span class="badge-soft badge-soft-neutral"><i class="mdi mdi-close-circle-outline"></i>@(AppResource.Labels.UnPaid ?? "Unpaid")</span>
+                        }
+                    </div>
+                </div>
+                <a class="btn btn-outline-secondary" asp-action="List" asp-controller="Shipments">
+                    <i class="mdi mdi-arrow-left"></i> @(AppResource.Labels.Back ?? "Back")
+                </a>
+            </div>
+
+            @* Actions the current user can take right now *@
+            <div class="d-flex flex-wrap gap-2 mb-4">
+                @if (canApprove)
+                {
+                    <a asp-action="Approve" asp-route-id="@Model?.Id" class="btn btn-sm btn-gradient-success">
+                        <i class="mdi mdi-check-circle"></i> @ResourceTextHelper.L("ApproveAction", "Approve")
+                    </a>
+                }
+                @if (canMarkReady)
+                {
+                    <a asp-action="MakeShipmentReadyForShipp" asp-route-id="@Model?.Id" class="btn btn-sm btn-gradient-primary">
+                        <i class="mdi mdi-truck-fast"></i> @AppResource.Labels.MarkReady
+                    </a>
+                }
+                @if (canShip)
+                {
+                    <a asp-action="Shipped" asp-route-id="@Model?.Id" class="btn btn-sm btn-gradient-primary">
+                        <i class="mdi mdi-truck-check"></i> @AppResource.Labels.MarkShipped
+                    </a>
+                }
+                @if (canDeliver)
+                {
+                    <a asp-action="Deliver" asp-route-id="@Model?.Id" class="btn btn-sm btn-gradient-success">
+                        <i class="mdi mdi-package-variant-closed-check"></i> @ResourceTextHelper.L("MarkDeliveredAction", "Mark delivered")
+                    </a>
+                }
+                @if (canReturn)
+                {
+                    <a asp-action="Return" asp-route-id="@Model?.Id" class="btn btn-sm btn-gradient-dark">
+                        <i class="mdi mdi-keyboard-return"></i> @ResourceTextHelper.L("MarkReturnedAction", "Mark returned")
+                    </a>
+                }
+                @if (canCancel)
+                {
+                    <a asp-action="CancelShipment" asp-route-id="@Model?.Id" id="btnCancelShipment" class="btn btn-sm btn-gradient-danger">
+                        <i class="mdi mdi-close-circle"></i> @(AppResource.Labels.Cancell ?? "Cancel")
+                    </a>
+                }
+                @if (canRefund)
+                {
+                    <a asp-action="Refund" asp-route-id="@Model?.Id" id="btnRefundShipment" class="btn btn-sm btn-gradient-warning">
+                        <i class="mdi mdi-cash-refund"></i> @(AppResource.Labels.Refund ?? "Refund")
+                    </a>
+                }
+                @if (canDelete)
+                {
+                    <button type="button" id="btnDeleteShipment" class="btn btn-sm btn-gradient-danger">
+                        <i class="mdi mdi-delete"></i> @(AppResource.Labels.DeleteShipment ?? "Delete")
+                    </button>
+                }
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="text-primary mb-3"><i class="mdi mdi-upload me-1"></i>@ResourceTextHelper.L("Sender", "Sender")</h6>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">@AppResource.Labels.SenderName</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserSender?.SenderName)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Contact</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserSender?.Contact)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Phone</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserSender?.Phone)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Email</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserSender?.Email)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Address</dt>
+                            <dd class="col-sm-8">@Address(Model?.UserSender?.Address, Model?.UserSender?.Address2, Model?.UserSender?.Address3, Model?.UserSender?.PostalCode, Model?.UserSender?.CityName, Model?.UserSender?.CountryName)</dd>
+                        </dl>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="text-primary mb-3"><i class="mdi mdi-download me-1"></i>@ResourceTextHelper.L("Receiver", "Receiver")</h6>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">@AppResource.Labels.ReceiverName</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserReceiver?.ReceiverName)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Contact</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserReceiver?.Contact)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Phone</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserReceiver?.Phone)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Email</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserReceiver?.Email)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Address</dt>
+                            <dd class="col-sm-8">@Address(Model?.UserReceiver?.Address, Model?.UserReceiver?.PostalCode, Model?.UserReceiver?.CityName, Model?.UserReceiver?.CountryName)</dd>
+                        </dl>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="text-primary mb-3"><i class="mdi mdi-package-variant-closed me-1"></i>@ResourceTextHelper.L("ShipmentInfo", "Shipment")</h6>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-5">@ResourceTextHelper.L("ShipDate", "Ship date")</dt>
+                            <dd class="col-sm-7">@(Model?.ShippingDate.ToString("yyyy-MM-dd") ?? "-")</dd>
+                            <dt class="col-sm-5">@ResourceTextHelper.L("DeliveryDate", "Delivery date")</dt>
+                            <dd class="col-sm-7">
+                                @if (Model != null && Model.DelivryDate.Year > 1)
+                                {
+                                    @Model.DelivryDate.ToString("yyyy-MM-dd HH:mm")
+                                }
+                                else
+                                {
+                                    <span class="text-muted">@ResourceTextHelper.L("PendingDelivery", "Pending delivery")</span>
+                                }
+                            </dd>
+                            <dt class="col-sm-5">@AppResource.Labels.ShippingType</dt>
+                            <dd class="col-sm-7">@Dash(Model?.ShippingTypeName)</dd>
+                            <dt class="col-sm-5">@AppResource.Labels.PackagingPackage</dt>
+                            <dd class="col-sm-7">@Dash(Model?.PackagingName)</dd>
+                            <dt class="col-sm-5">@AppResource.Labels.Carrier</dt>
+                            <dd class="col-sm-7">
+                                @if (string.IsNullOrWhiteSpace(Model?.CarrierName))
+                                {
+                                    <span class="text-muted">@ResourceTextHelper.L("CarrierNotAssigned", "Not assigned yet")</span>
+                                }
+                                else
+                                {
+                                    @Model.CarrierName
+                                }
+                            </dd>
+                            <dt class="col-sm-5">@AppResource.Labels.Weight (kg)</dt>
+                            <dd class="col-sm-7">@Model?.Weight</dd>
+                            <dt class="col-sm-5">@AppResource.Labels.Width × @AppResource.Labels.Height × @AppResource.Labels.Length (cm)</dt>
+                            <dd class="col-sm-7">@Model?.Width × @Model?.Height × @Model?.Length</dd>
+                        </dl>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="text-primary mb-3"><i class="mdi mdi-credit-card-outline me-1"></i>@ResourceTextHelper.L("Payment", "Payment")</h6>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-5">@AppResource.Labels.PaymentMethod</dt>
+                            <dd class="col-sm-7">
+                                @if (string.IsNullOrWhiteSpace(Model?.PaymentMethodName))
+                                {
+                                    <span class="text-muted">@ResourceTextHelper.L("NoPaymentYet", "No payment yet")</span>
+                                }
+                                else
+                                {
+                                    @Model.PaymentMethodName
+                                }
+                            </dd>
+                            <dt class="col-sm-5">@AppResource.Labels.DeclaredValue</dt>
+                            <dd class="col-sm-7">@Money(Model?.PackageValue)</dd>
+                            <dt class="col-sm-5">@AppResource.Labels.ShippingRate</dt>
+                            <dd class="col-sm-7">@Money(Model?.ShippingRate)</dd>
+                        </dl>
+                    </div>
+                </div>
+
+                <div class="col-12">
+                    <div class="border rounded p-3">
+                        <h6 class="text-primary mb-3"><i class="mdi mdi-timeline-clock-outline me-1"></i>@ResourceTextHelper.L("ActivityHistory", "Activity history")</h6>
+                        @if (history.Any())
+                        {
+                            <ul class="list-unstyled mb-0">
+                                @foreach (var e in history)
+                                {
+                                    <li class="d-flex align-items-start gap-3 mb-3">
+                                        <span class="badge-soft badge-soft-@e.Tone"><i class="mdi @e.Icon"></i>@e.Label</span>
+                                        <div class="small">
+                                            <div>
+                                                @e.At!.Value.ToString("yyyy-MM-dd HH:mm")
+                                                @if (!string.IsNullOrWhiteSpace(e.By))
+                                                {
+                                                    <span class="text-muted">· @e.By</span>
+                                                }
+                                            </div>
+                                            @if (!string.IsNullOrWhiteSpace(e.Reason))
+                                            {
+                                                <div class="text-muted">@ResourceTextHelper.L("Reason", "Reason"): @e.Reason</div>
+                                            }
+                                        </div>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <span class="text-muted">-</span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_AlertMessage")
+
+@section Scripts {
+    @* Only what the Cancel confirmation and the Delete button need *@
+    <script src="~/Modules/AppHelper.js"></script>
+    <script src="~/Modules/ShipmentApiClient.js" asp-append-version="true"></script>
+    <script src="~/Modules/ShipmentService.js" asp-append-version="true"></script>
+    <script src="~/Modules/AdminListShipments.js" asp-append-version="true"></script>
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @using System.Text.Json
 @using Business.DTOS
 @using Business.Services.Shipment
 @using Business.Constants
@@ -51,7 +363,7 @@
                             </div>
 
                             <div class="text-end">
-                                @* ✅ Hidden input for shipment ID *@
+                               
                                 <input type="hidden" id="shipmentId" value="@Model?.Id" />
 
                                 <a class="btn btn-sm btn-outline-secondary me-1" asp-action="List" asp-controller="Shipments">
@@ -59,9 +371,9 @@
                                     <span>@((AppResource.Labels.Back) ?? "Back")</span>
                                 </a>
 
-                                @* ✅ Workflow action buttons *@
+                              
                                 <div class="d-inline-block">
-                                    @* 1. Approve: Only show if Created/Updated and Paid *@
+                                   
                                     @if ((currentState == (int)ShipmentStatusEnum.Created ||
                                           currentState == (int)ShipmentStatusEnum.Updated) &&
                                          (Model?.IsPaid ?? false) &&
@@ -74,7 +386,6 @@
                                         </a>
                                     }
 
-                                    @* 2. Mark Ready: Only show if Approved and Paid *@
                                     @if (currentState == (int)ShipmentStatusEnum.Approved &&
                                          (Model?.IsPaid ?? false) &&
                                          (isAdmin || isOperation))
@@ -86,7 +397,7 @@
                                         </a>
                                     }
 
-                                    @* 3. Ship: Only show if ReadyForShipping and Paid *@
+                                 
                                     @if (currentState == (int)ShipmentStatusEnum.ReadyForShipping &&
                                          (Model?.IsPaid ?? false) &&
                                          (isAdmin || isOperationManager))
@@ -98,7 +409,7 @@
                                         </a>
                                     }
 
-                                    @* 4. Deliver: Only show if Shipped and Paid *@
+                             
                                     @if (currentState == (int)ShipmentStatusEnum.Shipped &&
                                          (Model?.IsPaid ?? false) &&
                                          (isAdmin || isOperationManager))
@@ -110,7 +421,7 @@
                                         </a>
                                     }
 
-                                    @* 5. ✅ RETURNED: Only when Shipped (courier return) or Delivered (customer return) *@
+                             
                                     @if ((currentState == (int)ShipmentStatusEnum.Shipped ||
                                           currentState == (int)ShipmentStatusEnum.Delivered) &&
                                          (isAdmin || isOperationManager))
@@ -122,7 +433,7 @@
                                         </a>
                                     }
 
-                                    @* 6. ✅ CANCEL BUTTON: Allowed before the shipment leaves the warehouse! *@
+                            
                                     @if ((currentState == (int)ShipmentStatusEnum.Created ||
                                           currentState == (int)ShipmentStatusEnum.Updated ||
                                           currentState == (int)ShipmentStatusEnum.Approved ||
@@ -136,7 +447,7 @@
                                             <span>@(AppResource.Labels.Cancell ?? "Cancel")</span>
                                         </a>
                                     }
-                                    @* 7. ✅ REFUND: Available for Paid shipments prior to shipping/delivery/closing *@
+                                 
                                     @if ((Model?.IsPaid ?? false)
                                         && isAdmin
                                         && currentState != (int)ShipmentStatusEnum.Shipped
@@ -153,7 +464,6 @@
                                         </a>
                                     }
 
-                                    @* ✅ Current status badge *@
                                     @{
                                         string statusClass;
                                         string statusText;
@@ -223,7 +533,7 @@
                                         <span>@statusText</span>
                                     </span>
 
-                                    @* ✅ Payment status badge *@
+                                
                                     @{
                                         var isTerminalState = currentState == (int)ShipmentStatusEnum.Deleted
                                                            || currentState == (int)ShipmentStatusEnum.Cancelled
@@ -253,7 +563,7 @@
                                     }
                                 </div>
 
-                                @* ✅ Admin controls: Only show Delete for Created status AND Unpaid *@
+                            
                                 <div class="d-block mt-2">
                                     @if (isCreated && !(Model?.IsPaid ?? false) && isAdmin)
                                     {
@@ -290,12 +600,12 @@
      data-enable-delete="@Json.Serialize(isCreated && isAdmin)"
      data-enable-edit="@Json.Serialize(canEdit && isAdmin)"></div>
 
-@* ✅ Include Payment Method Selector Modal for admin (optional, if admin can also pay) *@
-@await Html.PartialAsync("_PaymentMethodSelector", Model.Id)
+
+@await Html.PartialAsync("_PaymentMethodSelector", Model?.Id)
 @await Html.PartialAsync("_StripePaymentModal")
 
 @section Scripts {
-    @* ✅ Stripe Payment Integration - Load Stripe.js first without defer *@
+   
     <script src="https://js.stripe.com/v3/"></script>
 
     <script src="~/Modules/ApiClient.js" asp-append-version="true"></script>
@@ -308,7 +618,7 @@
     <script src="~/Modules/ShipmentShow.js" asp-append-version="true"></script>
     <script src="~/Modules/AdminListShipments.js" asp-append-version="true"></script>
 
-    @* ✅ Stripe Payment Module *@
     <script src="~/Modules/StripePayment.js" asp-append-version="true"></script>
     <script src="~/Admin/assets/js/shipment-show-bootstrap.js" asp-append-version="true"></script>
 }
+ *@

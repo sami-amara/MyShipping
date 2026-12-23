@@ -6,7 +6,10 @@
     const ShipmentShow = {};
 
     const tolerant = payload => payload && (payload.Data || payload.data) ? (payload.Data || payload.data) : payload;
-    const safe = v => (v === null || v === undefined || v === '') ? '-' : String(v);
+    // const safe = v => (v === null || v === undefined || v === '') ? '-' : String(v);
+    const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const safe = v => (v === null || v === undefined || v === '') ? '-' : escapeHtml(v);
+
     const fmtDate = d => d ? new Date(d).toLocaleString() : '-';
     const fmtCurrency = v => (v !== null && v !== undefined) ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(v)) : '-';
 
