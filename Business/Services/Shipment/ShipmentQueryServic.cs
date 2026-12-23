@@ -137,7 +137,7 @@ namespace Business.Services.Shipment
                     },
                     orderBy: a => a.CreatedDate,  // Sort by creation date
                     isDescending: true,  // Newest first
-                    a => a.Sender, a => a.Receiver, a => a.PaymentMethod  // Eager load related entities to avoid N+1 queries
+                    a => a.Sender!, a => a.Receiver!, a => a.PaymentMethod!  // Eager load related entities to avoid N+1 queries
                 );
                 return shipments;
             }
@@ -160,7 +160,7 @@ namespace Business.Services.Shipment
         /// <returns>Paged result of shipment DTOs matching the filter criteria</returns>
         public async Task<PagedResult<ShippmentDto>> GetShipments(int pageNumber, int pageSize, bool isUserData, 
             List<ShipmentStatusEnum>? statuses, 
-            string searchTerm = null, bool? isPaid = null)
+            string? searchTerm = null, bool? isPaid = null)
         {
             try
             {
@@ -235,6 +235,7 @@ namespace Business.Services.Shipment
                         ReferenceId = a.ReferenceId,
                         CurrentState = a.CurrentState,
                         IsPaid = a.IsPaid,
+                        CreatedDate = a.CreatedDate,
 
                         UserSender = new UserSenderDto
                         {
@@ -255,7 +256,7 @@ namespace Business.Services.Shipment
                     isDescending: true,
                     page: pageNumber,
                     pageSize: pageSize,
-                    a => a.Sender, a => a.Receiver, a => a.PaymentMethod
+                    a => a.Sender!, a => a.Receiver!, a => a.PaymentMethod!
                 );
                 return result;
             }
@@ -272,7 +273,7 @@ namespace Business.Services.Shipment
         /// <param name="pageSize">Number of items per page</param>
         /// <param name="searchTerm">Optional search term to filter by sender/receiver name or tracking number</param>
         /// <returns>Paged result of all shipment DTOs (excluding soft-deleted records)</returns>
-        public async Task<PagedResult<ShippmentDto>> GetAllShipments(int pageNumber, int pageSize, string searchTerm = null)
+        public async Task<PagedResult<ShippmentDto>> GetAllShipments(int pageNumber, int pageSize, string? searchTerm = null)
         {
             try
             {
@@ -290,7 +291,7 @@ namespace Business.Services.Shipment
                     filter = a => !a.IsDeleted && (  // Exclude soft-deleted AND match search criteria
                                 (a.Sender != null && a.Sender.SenderName != null && a.Sender.SenderName.ToLower().Contains(term)) ||  // Search in sender name
                                 (a.Receiver != null && a.Receiver.ReceiverName != null && a.Receiver.ReceiverName.ToLower().Contains(term)) ||  // Search in receiver name
-                                (a.TrackingNumber != null && a.TrackingNumber.ToString().Contains(searchTerm))  // Search in tracking number
+                                (a.TrackingNumber.HasValue && a.TrackingNumber.Value.ToString().Contains(term))  // Search in tracking number
                             );
                 }
 
@@ -318,6 +319,8 @@ namespace Business.Services.Shipment
                         TrackingNumber = a.TrackingNumber,
                         ReferenceId = a.ReferenceId,
                         CurrentState = a.CurrentState,
+                        CreatedDate = a.CreatedDate,
+
 
                         UserSender = new UserSenderDto
                         {
@@ -338,7 +341,7 @@ namespace Business.Services.Shipment
                     isDescending: true,  // Newest first
                     page: pageNumber,  // Current page number
                     pageSize: pageSize,  // Items per page
-                    a => a.Sender, a => a.Receiver, a => a.PaymentMethod  // Eager load navigation properties
+                    a => a.Sender!, a => a.Receiver!, a => a.PaymentMethod!  // Eager load navigation properties
                 );
                 return result;
             }
@@ -384,6 +387,7 @@ namespace Business.Services.Shipment
                         TrackingNumber = a.TrackingNumber,
                         ReferenceId = a.ReferenceId,
                         CurrentState = a.CurrentState,
+                        CreatedDate = a.CreatedDate,
 
                         UserSender = new UserSenderDto
                         {
@@ -404,7 +408,7 @@ namespace Business.Services.Shipment
                     isDescending: true,  // Newest first
                     page: pageNumber,  // Current page number
                     pageSize: pageSize,  // Items per page
-                    a => a.Sender, a => a.Receiver, a => a.PaymentMethod  // Eager load navigation properties
+                    a => a.Sender!, a => a.Receiver!, a => a.PaymentMethod!  // Eager load navigation properties
                 );
                 return result;
             }
@@ -420,7 +424,7 @@ namespace Business.Services.Shipment
         /// </summary>
         /// <param name="Id">Unique identifier (GUID) of the shipment to retrieve</param>
         /// <returns>Shipment DTO with complete sender/receiver details, or null if not found</returns>
-        public async Task<ShippmentDto> GetShipment(Guid Id)
+        public async Task<ShippmentDto?> GetShipment(Guid Id)
         {
             try
             {
@@ -448,6 +452,8 @@ namespace Business.Services.Shipment
                         TrackingNumber = a.TrackingNumber,
                         ReferenceId = a.ReferenceId,
                         CurrentState = a.CurrentState,
+                        CreatedDate = a.CreatedDate,
+
 
                         UserSender = new UserSenderDto
                         {
@@ -479,13 +485,13 @@ namespace Business.Services.Shipment
                       orderBy: a => a.CreatedDate,  // Sort by creation date
                       isDescending: true,  // Newest first
                       // ✅ Eager load deeply nested navigation properties to get full address details
-                      a => a.Sender,  // Load sender
-                      a => a.Sender.City,  // Load sender's city
-                      a => a.Sender.City.Country,  // Load sender's country
-                      a => a.Receiver,  // Load receiver
-                      a => a.Receiver.City,  // Load receiver's city
-                      a => a.Receiver.City.Country,  // Load receiver's country
-                      a => a.PaymentMethod  // Load payment method
+                      a => a.Sender!,  // Load sender
+                      a => a.Sender!.City!,  // Load sender's city
+                      a => a.Sender!.City!.Country!,  // Load sender's country
+                      a => a.Receiver!,  // Load receiver
+                      a => a.Receiver!.City!,  // Load receiver's city
+                      a => a.Receiver!.City!.Country!,  // Load receiver's country
+                      a => a.PaymentMethod!  // Load payment method
                             );
                 return shipment.FirstOrDefault();  // Return first match or null
             }
@@ -615,9 +621,9 @@ namespace Business.Services.Shipment
                     orderBy: null,  // No sorting needed for single-item query
                     isDescending: false,
                     // ✅ Include navigation chains - EF Core loads all related entities in one query (avoids N+1 problem)
-                    a => a.Sender, a => a.Sender.City, a => a.Sender.City.Country,  // Sender's full address hierarchy
-                    a => a.Receiver, a => a.Receiver.City, a => a.Receiver.City.Country,  // Receiver's full address hierarchy
-                    a => a.ShipingPackging, a => a.ShippingType, a => a.Carrier, a => a.PaymentMethod  // Shipment configuration entities
+                    a => a.Sender!, a => a.Sender!.City!, a => a.Sender!.City!.Country!,  // Sender's full address hierarchy
+                    a => a.Receiver!, a => a.Receiver!.City!, a => a.Receiver!.City!.Country!,  // Receiver's full address hierarchy
+                    a => a.ShipingPackging!, a => a.ShippingType!, a => a.Carrier!, a => a.PaymentMethod!  // Shipment configuration entities
                 );
 
                 ;
