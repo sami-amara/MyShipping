@@ -649,7 +649,7 @@
     <value>Select carrier</value>
   </data>
   <data name="MarkReadyForShipping" xml:space="preserve">
-    <value>Mark Ready For Shipping</value>
+    <value>Ready For Shipping</value>
   </data>
   <data name="MarkReady" xml:space="preserve">
     <value>Mark Ready</value>
@@ -802,7 +802,7 @@
     <value>User</value>
   </data>
   <data name="NewsExcerpt" xml:space="preserve">
-    <value>News Excerpt</value>
+    <value>Learn more about our shipping services and delivery solutions.</value>
   </data>
   <data name="March" xml:space="preserve">
     <value>March</value>
@@ -814,7 +814,7 @@
     <value>Blog Title1</value>
   </data>
   <data name="BlogTitle2" xml:space="preserve">
-    <value>Blog Title2</value>
+    <value>Shipping services and international transport</value>
   </data>
   <data name="BlogTitle3" xml:space="preserve">
     <value>Blog Title3</value>
@@ -829,10 +829,10 @@
     <value>Blog Excerpt3</value>
   </data>
   <data name="TestimonialText1" xml:space="preserve">
-    <value>Testimonial Text1</value>
+    <value>MyShipping provides reliable and efficient shipping service.</value>
   </data>
   <data name="TestimonialText2" xml:space="preserve">
-    <value>Testimonial Text2</value>
+    <value>We are satisfied with the shipping speed and professional support.</value>
   </data>
   <data name="OceanFreight" xml:space="preserve">
     <value>Ocean Freight</value>
@@ -901,7 +901,7 @@
     <value>Payment Method</value>
   </data>
   <data name="Amount" xml:space="preserve">
-    <value>Amount</value>
+    <value>Amount:</value>
   </data>
   <data name="TransactionReference" xml:space="preserve">
     <value>Transaction Reference</value>
@@ -955,7 +955,7 @@
     <value>Total Amount</value>
   </data>
   <data name="ShipmentID" xml:space="preserve">
-    <value>Shipment ID</value>
+    <value>Shipment ID:</value>
   </data>
   <data name="ViewReceipt" xml:space="preserve">
     <value>View Receipt</value>
@@ -1249,7 +1249,7 @@
     <value>Password</value>
   </data>
   <data name="ConfirmPassword" xml:space="preserve">
-    <value>Confirm Password</value>
+    <value>Confirm Password:</value>
   </data>
   <data name="PasswordPolicyHint" xml:space="preserve">
     <value>Password must be at least 8 characters and include uppercase, lowercase, number, and special character.</value>
@@ -1439,5 +1439,224 @@
   </data>
   <data name="Time" xml:space="preserve">
     <value>Time</value>
+  </data>
+  <data name="ShipmentAuditTimeline" xml:space="preserve">
+    <value>Shipment Audit Timeline</value>
+  </data>
+  <data name="SearchAuditTimeline" xml:space="preserve">
+    <value>Search Audit Timeline</value>
+  </data>
+  <data name="ShipmentAuditSearchPlaceholder" xml:space="preserve">
+    <value>Search by tracking number, shipment id, event type, reason, or username...</value>
+  </data>
+  <data name="Severity" xml:space="preserve">
+    <value>Severity</value>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="WelcomeToAccount" xml:space="preserve">
+    <value>Welcome To Your Account</value>
+  </data>
+  <data name="CreateNewAccount" xml:space="preserve">
+    <value>Create A New Account</value>
+  </data>
+  <data name="LoginToYourAccount" xml:space="preserve">
+    <value>Login To Your Account</value>
+  </data>
+  <data name="TooManyLoginAttempts" xml:space="preserve">
+    <value>Too Many Login Attempts!</value>
+  </data>
+  <data name="RememberMe" xml:space="preserve">
+    <value>Remember Me</value>
+  </data>
+  <data name="ForgotPassword" xml:space="preserve">
+    <value>Forgot Password</value>
+  </data>
+  <data name="ResetPassword" xml:space="preserve">
+    <value>Reset Password</value>
+  </data>
+  <data name="DangerZone" xml:space="preserve">
+    <value>Danger Zone</value>
+  </data>
+  <data name="PermanentlyDeactivateAccount" xml:space="preserve">
+    <value>Permanently deactivate your account. This action is irreversible.</value>
+  </data>
+  <data name="DataRetentionNotice" xml:space="preserve">
+    <value>Your data will be retained for 30 days and can be recovered. After 30 days, all data will be permanently deleted.</value>
+  </data>
+  <data name="DeactivateMyAccount" xml:space="preserve">
+    <value>Deactivate My Account</value>
+  </data>
+  <data name="Note" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="YourShipmentHistory" xml:space="preserve">
+    <value>Your Shipment History</value>
+  </data>
+  <data name="TooManyRequests" xml:space="preserve">
+    <value>Too Many Requests</value>
+  </data>
+  <data name="WhyDidThisHappen" xml:space="preserve">
+    <value>Why Did This Happen?</value>
+  </data>
+  <data name="TimeRemaining" xml:space="preserve">
+    <value>Time Remaining:</value>
+  </data>
+  <data name="ReturnHome" xml:space="preserve">
+    <value>Return Home</value>
+  </data>
+  <data name="BackToLogin" xml:space="preserve">
+    <value>Back to Login</value>
+  </data>
+  <data name="ConfirmEmail" xml:space="preserve">
+    <value>Confirm Email</value>
+  </data>
+  <data name="EmailConfirmed" xml:space="preserve">
+    <value>Email Confirmed</value>
+  </data>
+  <data name="EmailConfirmedDescription" xml:space="preserve">
+    <value>Your email address is confirmed. You can now log in.</value>
+  </data>
+  <data name="GoToLogin" xml:space="preserve">
+    <value>Go to Login</value>
+  </data>
+  <data name="ConfirmationFailed" xml:space="preserve">
+    <value>Confirmation Failed</value>
+  </data>
+  <data name="ConfirmationLinkInvalid" xml:space="preserve">
+    <value>This link is invalid or has expired.</value>
+  </data>
+  <data name="SendMeNewLink" xml:space="preserve">
+    <value>Send Me a New Link</value>
+  </data>
+  <data name="AccessDenied" xml:space="preserve">
+    <value>Access Denied</value>
+  </data>
+  <data name="AccessDeniedDescription" xml:space="preserve">
+    <value>You do not have permission to access this resource.</value>
+  </data>
+  <data name="ContactAdminDescription" xml:space="preserve">
+    <value>If you believe this is an error, please contact your administrator.</value>
+  </data>
+  <data name="ReturnToHome" xml:space="preserve">
+    <value>Return to Home</value>
+  </data>
+  <data name="ConfirmLogout" xml:space="preserve">
+    <value>Confirm Logout</value>
+  </data>
+  <data name="LogoutConfirmation" xml:space="preserve">
+    <value>Are you sure you want to logout?</value>
+  </data>
+  <data name="YesLogout" xml:space="preserve">
+    <value>Yes, Logout</value>
+  </data>
+  <data name="ForgotPasswordConfirmation" xml:space="preserve">
+    <value>Forgot Password Confirmation</value>
+  </data>
+  <data name="ResetLinkSentIfAccountExists" xml:space="preserve">
+    <value>If your email exists in our system, a password reset link has been sent.</value>
+  </data>
+  <data name="OpenResetLinkInEmail" xml:space="preserve">
+    <value>Please open the reset link in your email to set a new password.</value>
+  </data>
+  <data name="RequestID" xml:space="preserve">
+    <value>Request ID:</value>
+  </data>
+  <data name="IncludeRequestID" xml:space="preserve">
+    <value>Please include this Request ID when contacting support.</value>
+  </data>
+  <data name="GoToHomePage" xml:space="preserve">
+    <value>Go to Home Page</value>
+  </data>
+  <data name="DevelopmentMode" xml:space="preserve">
+    <value>Development Mode</value>
+  </data>
+  <data name="DevelopmentModeDescription" xml:space="preserve">
+    <value>This detailed error page is only visible in development.</value>
+  </data>
+  <data name="ProductionFriendlyError" xml:space="preserve">
+    <value>In production, users will see a friendly error message.</value>
+  </data>
+  <data name="PlaceholderAddressDescription" xml:space="preserve">
+    <value>Shipping address details will be shown here.</value>
+  </data>
+  <data name="AccountLoginDescription" xml:space="preserve">
+    <value>Sign in to manage your shipments and account settings.</value>
+  </data>
+  <data name="AccountLocked" xml:space="preserve">
+    <value>Account Locked!</value>
+  </data>
+  <data name="ResendConfirmationEmail" xml:space="preserve">
+    <value>Resend Confirmation Email</value>
+  </data>
+  <data name="ForgotYourPassword" xml:space="preserve">
+    <value>Forgot Your Password?</value>
+  </data>
+  <data name="WelcomeToNewAccount" xml:space="preserve">
+    <value>Welcome To New Account</value>
+  </data>
+  <data name="AccountRegisterDescription" xml:space="preserve">
+    <value>Create an account to manage shipments and payments.</value>
+  </data>
+  <data name="AlreadyHaveAccountLogin" xml:space="preserve">
+    <value>If you already have an account, please log in.</value>
+  </data>
+  <data name="Registration" xml:space="preserve">
+    <value>Registration</value>
+  </data>
+  <data name="ReactivateYourAccount" xml:space="preserve">
+    <value>Reactivate Your Account</value>
+  </data>
+  <data name="SecurityCode" xml:space="preserve">
+    <value>Security Code</value>
+  </data>
+  <data name="PrivacyPolicyPlaceholder" xml:space="preserve">
+    <value>Review our privacy policy for information about how personal data is collected and used.</value>
+  </data>
+  <data name="PayPalCheckout" xml:space="preserve">
+    <value>PayPal Checkout</value>
+  </data>
+  <data name="BillingAddress" xml:space="preserve">
+    <value>Billing Address</value>
+  </data>
+  <data name="PayNowWithCard" xml:space="preserve">
+    <value>Pay Now with Card</value>
+  </data>
+  <data name="FormElements" xml:space="preserve">
+    <value>Form Elements</value>
+  </data>
+  <data name="DataTable" xml:space="preserve">
+    <value>Data Table</value>
+  </data>
+  <data name="InTransitNow" xml:space="preserve">
+    <value>In transit now</value>
+  </data>
+  <data name="TooManyRegistrationAttempts" xml:space="preserve">
+    <value>Too Many Registration Attempts!</value>
+  </data>
+  <data name="RegistrationSecurityMeasure" xml:space="preserve">
+    <value>This security measure prevents spam and abuse.</value>
+  </data>
+  <data name="Success" xml:space="preserve">
+    <value>Success!</value>
+  </data>
+  <data name="PleaseFixErrors" xml:space="preserve">
+    <value>Please Fix the Following Errors:</value>
+  </data>
+  <data name="UnexpectedRequestError" xml:space="preserve">
+    <value>An error occurred while processing your request.</value>
+  </data>
+  <data name="AdminNotesOptional" xml:space="preserve">
+    <value>Admin Notes (Optional)</value>
+  </data>
+  <data name="AdminNotesPlaceholder" xml:space="preserve">
+    <value>Add notes about this incident...</value>
+  </data>
+  <data name="SearchByShipment" xml:space="preserve">
+    <value>Search By Shipment</value>
+  </data>
+  <data name="Show" xml:space="preserve">
+    <value>Show</value>
   </data>
 </root>

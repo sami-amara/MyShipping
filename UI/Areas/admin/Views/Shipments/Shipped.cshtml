@@ -4,6 +4,121 @@
 
 @{
     Layout = "~/Areas/admin/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = AppResource.Labels.MarkShipped ?? "Mark Shipment as Shipped";
+
+    var canShip = (Model?.CurrentState ?? 0) == (int)ShipmentStatusEnum.ReadyForShipping;
+
+    string Dash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    string Place(string? name, string? city, string? country) =>
+        Dash(string.Join(", ", new[] { name, city, country }.Where(p => !string.IsNullOrWhiteSpace(p))));
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title">
+            <span class="page-title-icon bg-gradient-primary text-white me-2">
+                <i class="mdi mdi-truck-check"></i>
+            </span>@ViewData["Title"]
+        </h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a asp-action="List">@AppResource.Labels.Shipments</a></li>
+                <li class="breadcrumb-item active" aria-current="page">@AppResource.Labels.Shipped</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <input type="hidden" id="shipmentId" value="@Model?.Id" />
+
+            <div class="d-flex justify-content-between align-items-start mb-4">
+                <div>
+                    <h4 class="card-title mb-1">@AppResource.Labels.TrackingNumber</h4>
+                    <code class="fs-6">@(Model?.TrackingNumber?.ToString("F0") ?? "-")</code>
+                    <div class="text-muted small mt-1">@AppResource.Labels.OrderDate: @(Model?.CreatedDate.ToString("yyyy-MM-dd HH:mm") ?? "-")</div>
+                </div>
+                <div class="d-flex gap-2 align-items-center">
+                    @if (Model?.IsPaid ?? false)
+                    {
+                        <span class="badge-soft badge-soft-success"><i class="mdi mdi-check-circle-outline"></i>@(AppResource.Labels.Paid ?? "Paid")</span>
+                    }
+                    else
+                    {
+                        <span class="badge-soft badge-soft-neutral"><i class="mdi mdi-close-circle-outline"></i>@(AppResource.Labels.UnPaid ?? "Unpaid")</span>
+                    }
+                    @ShipmentHelpers.StatusBadge(Model)
+                </div>
+            </div>
+
+            @if (!canShip)
+            {
+                <div class="alert alert-info">
+                    <i class="mdi mdi-information-outline me-1"></i>
+                    @ResourceTextHelper.L("MarkShippedNotReady", "Only shipments that are ready for shipping can be marked as shipped.")
+                </div>
+            }
+
+            <div class="border rounded p-3">
+                <h6 class="text-primary mb-3"><i class="mdi mdi-package-variant-closed me-1"></i>@ResourceTextHelper.L("ShipmentSummary", "Shipment summary")</h6>
+                <dl class="row mb-0">
+                    <dt class="col-sm-3">@ResourceTextHelper.L("From", "From")</dt>
+                    <dd class="col-sm-9">@Place(Model?.UserSender?.SenderName, Model?.UserSender?.CityName, Model?.UserSender?.CountryName)</dd>
+                    <dt class="col-sm-3">@ResourceTextHelper.L("ShipTo", "To")</dt>
+                    <dd class="col-sm-9">@Place(Model?.UserReceiver?.ReceiverName, Model?.UserReceiver?.CityName, Model?.UserReceiver?.CountryName)</dd>
+                    <dt class="col-sm-3">@AppResource.Labels.Carrier</dt>
+                    <dd class="col-sm-9">@Dash(Model?.CarrierName)</dd>
+                    <dt class="col-sm-3">@AppResource.Labels.ShippingType</dt>
+                    <dd class="col-sm-9">@Dash(Model?.ShippingTypeName)</dd>
+                </dl>
+            </div>
+
+            <p class="text-muted small mt-3 mb-0">
+                <i class="mdi mdi-information-outline me-1"></i>
+                @ResourceTextHelper.L("MarkShippedNote", "Marking the shipment as shipped records the current date and time and your name.")
+            </p>
+
+            <div class="d-flex gap-2 mt-4">
+                @if (canShip)
+                {
+                    <button id="btnMarkShipped" type="button" class="btn btn-gradient-primary">
+                        <i class="mdi mdi-truck-check"></i> @AppResource.Labels.MarkShipped
+                    </button>
+                }
+                <a asp-action="List" class="btn btn-outline-secondary">@AppResource.Labels.Cancel</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_AlertMessage")
+
+@section Scripts {
+    <script src="~/Modules/ShipmentApiClient.js" asp-append-version="true"></script>
+    <script src="~/Modules/Shipped.js" asp-append-version="true"></script>
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @using Business.DTOS
+@using Business.Services.Shipment
+@model Business.DTOS.ShippmentDto
+
+@{
+    Layout = "~/Areas/admin/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = (AppResource.Labels.MarkShipped ?? "Mark Shipment as Shipped");
     var currentState = Model?.CurrentState ?? 0;
     var statuses = Enum.GetValues(typeof(ShipmentStatusEnum)).Cast<ShipmentStatusEnum>().ToList();
@@ -19,7 +134,7 @@
             <div class="d-flex justify-content-between align-items-start mb-3">
                 <h4 class="card-title mb-0">@ViewData["Title"]</h4>
 
-                @* Payment Status Badge *@
+              
                 <div>
                     @if (Model?.IsPaid ?? false)
                     {
@@ -38,7 +153,7 @@
                 </div>
             </div>
 
-            @* Warning message if unpaid *@
+          
             @if (!(Model?.IsPaid ?? false))
             {
                 <div class="alert alert-warning" role="alert">
@@ -47,7 +162,7 @@
                 </div>
             }
 
-            <!-- Progress / status steps -->
+         
             <ul class="nav nav-pills mb-4">
                 @foreach (var st in statuses)
                 {
@@ -61,25 +176,24 @@
 
             <form id="shippedForm" method="post" novalidate>
                 @Html.AntiForgeryToken()
-                <input type="hidden" name="Id" value="@Model.Id" />
-              @*   <input type="hidden" name="PaymentMethodId" value="@Model.PaymentMethodId" />
-                <input type="hidden" name="IsPaid" value="@Model.IsPaid" /> *@
+                <input type="hidden" name="Id" value="@Model?.Id" />
+     
 
                 <div class="mb-3">
                     <label class="form-label">Shipment Details</label>
                     <dl class="row">
                         <dt class="col-sm-3">Tracking Number</dt>
-                        <dd class="col-sm-9">@Model.TrackingNumber</dd>
+                        <dd class="col-sm-9">@Model?.TrackingNumber</dd>
                         
                         <dt class="col-sm-3">Sender</dt>
-                        <dd class="col-sm-9">@Model.UserSender?.SenderName</dd>
-                        
+                        <dd class="col-sm-9">@Model?.UserSender?.SenderName</dd>
+
                         <dt class="col-sm-3">Receiver</dt>
-                        <dd class="col-sm-9">@Model.UserReceiver?.ReceiverName</dd>
+                        <dd class="col-sm-9">@Model?.UserReceiver?.ReceiverName</dd>
                         
                         <dt class="col-sm-3">Current Status</dt>
                         <dd class="col-sm-9">
-                            <span class="badge bg-info">@((ShipmentStatusEnum)Model.CurrentState)</span>
+                            <span class="badge bg-info">@((ShipmentStatusEnum?)Model?.CurrentState)</span>
                         </dd>
                     </dl>
                 </div>
@@ -110,16 +224,14 @@
 
 
 
-    @* Shipped.js kept for backwards compatibility — UpdateStatus.js handles the generic route *@
+
     <script src="~/Modules/Shipped.js"></script>
 
 
 
-    @*   Using Generic ChangeStatus endpoint to update shipment status from Readyforshipped to Shipped *@
-@*     <script src="~/Modules/UpdateStatus.js"></script>
- *@
 
 
 
 }
 
+ *@
