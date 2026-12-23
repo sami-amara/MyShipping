@@ -1,4 +1,282 @@
 @model Business.DTOS.DashboardDto
+@using Business.Constants
+@using Business.Services.Shipment
+@using UI.Helpers
+
+@{
+    ViewData["Title"] = AppResource.Labels.Dashboard;
+    var isAdmin = User.IsInRole(RoleNames.Admin);
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title">
+            <span class="page-title-icon bg-gradient-primary text-white me-2">
+                <i class="mdi mdi-home"></i>
+            </span>@AppResource.Labels.Dashboard
+        </h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item active" aria-current="page">@ResourceTextHelper.L("Overview", "Overview")</li>
+            </ol>
+        </nav>
+    </div>
+
+    @* Statistics cards *@
+    <div class="row">
+        <div class="col-md-3 grid-margin">
+            <div class="card bg-gradient-primary card-img-holder text-white">
+                <div class="card-body py-3 px-3">
+                    <img src="~/Admin/assets/images/dashboard/circle.svg" class="card-img-absolute" alt="" />
+                    <h6 class="font-weight-normal mb-2">
+                        @AppResource.Labels.ShipmentsThisMonth <i class="mdi mdi-package-variant mdi-18px float-end"></i>
+                    </h6>
+                    <h3 class="mb-3">@Model.TotalShipmentsThisMonth.ToString("N0")</h3>
+                    <small class="card-text">
+                        @if (Model.ShipmentsChangePercentage >= 0)
+                        {
+                            <span>↑ @Model.ShipmentsChangePercentage%</span>
+                        }
+                        else
+                        {
+                            <span>↓ @Math.Abs(Model.ShipmentsChangePercentage)%</span>
+                        }
+                    </small>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3 grid-margin">
+            <div class="card bg-gradient-success card-img-holder text-white">
+                <div class="card-body py-3 px-3">
+                    <img src="~/Admin/assets/images/dashboard/circle.svg" class="card-img-absolute" alt="" />
+                    <h6 class="font-weight-normal mb-2">
+                        @AppResource.Labels.RevenueThisMonth <i class="mdi mdi-currency-usd mdi-18px float-end"></i>
+                    </h6>
+                    <h3 class="mb-3">@PaymentTransactionLocalizationHelper.FormatAmount(Model.TotalRevenueThisMonth)</h3>
+                    <small class="card-text">
+                        @if (Model.RevenueChangePercentage >= 0)
+                        {
+                            <span>↑ @Model.RevenueChangePercentage%</span>
+                        }
+                        else
+                        {
+                            <span>↓ @Math.Abs(Model.RevenueChangePercentage)%</span>
+                        }
+                    </small>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3 grid-margin">
+            <div class="card bg-gradient-info card-img-holder text-white">
+                <div class="card-body py-3 px-3">
+                    <img src="~/Admin/assets/images/dashboard/circle.svg" class="card-img-absolute" alt="" />
+                    <h6 class="font-weight-normal mb-2">
+                        @AppResource.Labels.TotalUsers <i class="mdi mdi-account-multiple mdi-18px float-end"></i>
+                    </h6>
+                    <h3 class="mb-3">@Model.TotalUsers.ToString("N0")</h3>
+                    <small class="card-text">@ResourceTextHelper.L("RegisteredAccounts", "Registered accounts")</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3 grid-margin">
+            <div class="card bg-gradient-warning card-img-holder text-white">
+                <div class="card-body py-3 px-3">
+                    <img src="~/Admin/assets/images/dashboard/circle.svg" class="card-img-absolute" alt="" />
+                    <h6 class="font-weight-normal mb-2">
+                        @AppResource.Labels.ActiveShipments <i class="mdi mdi-truck-delivery mdi-18px float-end"></i>
+                    </h6>
+                    <h3 class="mb-3">@Model.ActiveShipments.ToString("N0")</h3>
+                    <small class="card-text">@ResourceTextHelper.L("ActiveShipmentsNote", "Approved, ready or shipped")</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @* Charts *@
+    <div class="row">
+        <div class="col-md-6 grid-margin">
+            <div class="card admin-dashboard-chart-card">
+                <div class="card-body py-1 px-2">
+                    <h6 class="card-title mb-1 admin-dashboard-chart-title">@AppResource.Labels.ShipmentsRevenue30Days</h6>
+                    <div class="admin-dashboard-chart-container">
+                        <canvas id="shipments-revenue-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3 grid-margin">
+            <div class="card admin-dashboard-chart-card">
+                <div class="card-body py-1 px-2">
+                    <h6 class="card-title mb-1 admin-dashboard-chart-title">@AppResource.Labels.ShipmentsByStatus</h6>
+                    <div class="admin-dashboard-chart-container">
+                        <canvas id="status-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3 grid-margin">
+            <div class="card admin-dashboard-chart-card">
+                <div class="card-body py-1 px-2">
+                    <h6 class="card-title mb-1 admin-dashboard-chart-title">@AppResource.Labels.TopDestinationCities</h6>
+                    <div class="admin-dashboard-chart-container">
+                        <canvas id="top-cities-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @* Recent activity *@
+    <div class="row">
+        <div class="col-lg-6 grid-margin">
+            <div class="card admin-dashboard-chart-card">
+                <div class="card-body py-2 px-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="card-title mb-0 admin-dashboard-chart-title">@AppResource.Labels.RecentShipments</h6>
+                        <a asp-area="admin" asp-controller="Shipments" asp-action="List" class="small">@ResourceTextHelper.L("ViewAll", "View all")</a>
+                    </div>
+                    <div class="admin-dashboard-scroll-container">
+                        <table class="table table-sm table-hover align-middle mb-0 admin-dashboard-compact-table">
+                            <thead>
+                                <tr>
+                                    <th>@AppResource.Labels.From</th>
+                                    <th>@ResourceTextHelper.L("ShipTo", "To")</th>
+                                    <th>@AppResource.Labels.Date</th>
+                                    <th>@AppResource.Labels.Status</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.RecentShipments.Any())
+                                {
+                                    @foreach (var shipment in Model.RecentShipments)
+                                    {
+                                        <tr>
+                                            <td>@(shipment.UserSender?.SenderName ?? "-")</td>
+                                            <td>@(shipment.UserReceiver?.ReceiverName ?? "-")</td>
+                                            <td>@shipment.ShippingDate.ToString("MMM dd")</td>
+                                            <td>@ShipmentHelpers.StatusBadge(shipment)</td>
+                                            <td class="text-end">
+                                                <a asp-area="admin" asp-controller="Shipments" asp-action="Show" asp-route-id="@shipment.Id" class="btn btn-sm btn-outline-secondary" title="@ResourceTextHelper.L("ViewDetails", "View details")">
+                                                    <i class="mdi mdi-eye"></i>
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="5" class="text-center text-muted">@AppResource.Labels.NoRecentShipments</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6 grid-margin">
+            <div class="card admin-dashboard-chart-card">
+                <div class="card-body py-2 px-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="card-title mb-0 admin-dashboard-chart-title">@AppResource.Labels.RecentUsers</h6>
+                        @if (isAdmin)
+                        {
+                            <a asp-area="admin" asp-controller="Users" asp-action="Index" class="small">@ResourceTextHelper.L("ViewAll", "View all")</a>
+                        }
+                    </div>
+                    <div class="admin-dashboard-scroll-container">
+                        <table class="table table-sm table-hover align-middle mb-0 admin-dashboard-compact-table">
+                            <thead>
+                                <tr>
+                                    <th>@AppResource.Labels.Name</th>
+                                    <th>@AppResource.Labels.Email</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.RecentUsers.Any())
+                                {
+                                    @foreach (var user in Model.RecentUsers)
+                                    {
+                                        <tr>
+                                            <td>@user.FirstName @user.LastName</td>
+                                            <td>@user.Email</td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="2" class="text-center text-muted">@AppResource.Labels.NoRecentUsers</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts
+{
+    @* Pinned version: "chart.js" without a version always loads the newest release, which can break the charts *@
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+    <textarea id="dashboard-shipments-data" class="d-none">@Html.Raw(Json.Serialize(Model.ShipmentsPerDay.OrderBy(x => x.Key).Select(x => new { date = x.Key.ToString("MMM dd"), count = x.Value })))</textarea>
+    <textarea id="dashboard-revenue-data" class="d-none">@Html.Raw(Json.Serialize(Model.RevenuePerDay.OrderBy(x => x.Key).Select(x => new { date = x.Key.ToString("MMM dd"), revenue = x.Value })))</textarea>
+    <textarea id="dashboard-status-data" class="d-none">@Html.Raw(Json.Serialize(Model.ShipmentsByStatus))</textarea>
+    <textarea id="dashboard-cities-data" class="d-none">@Html.Raw(Json.Serialize(Model.TopDestinationCities))</textarea>
+    <textarea id="dashboard-labels-data" class="d-none">@Html.Raw(Json.Serialize(new
+    {
+        shipments = AppResource.Labels.Shipments,
+        revenue = AppResource.Labels.Revenue,
+        created = AppResource.Labels.Created,
+        updated = AppResource.Labels.Updated,
+        approved = AppResource.Labels.Approved,
+        readyForShipping = AppResource.Labels.ReadyForShipping,
+        shipped = AppResource.Labels.Shipped,
+        delivered = AppResource.Labels.Delivered,
+        cancelled = AppResource.Labels.Cancelled,
+        returned = AppResource.Labels.Returned,
+        refunded = AppResource.Labels.Refunded,
+        unknown = ResourceTextHelper.L("Unknown", "Unknown")
+    }))</textarea>
+    <script src="~/Admin/assets/js/home-dashboard-bootstrap.js" asp-append-version="true"></script>
+    <script src="~/Admin/assets/js/dashboard-charts.js"></script>
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @model Business.DTOS.DashboardDto
 
 <div class="content-wrapper">
     <!-- Page Header -->
@@ -88,7 +366,7 @@
                         @AppResource.Labels.ActiveShipments <i class="mdi mdi-truck-delivery mdi-18px float-end"></i>
                     </h6>
                     <h3 class="mb-3">@Model.ActiveShipments.ToString("N0")</h3>
-                    <small class="card-text">In transit now</small>
+                    <small class="card-text">@ResourceTextHelper.L("InTransitNow", "In transit now")</small>
                 </div>
             </div>
         </div>
@@ -253,3 +531,4 @@
     <script src="~/Admin/assets/js/home-dashboard-bootstrap.js" asp-append-version="true"></script>
     <script src="~/Admin/assets/js/dashboard-charts.js"></script>
 }
+ *@

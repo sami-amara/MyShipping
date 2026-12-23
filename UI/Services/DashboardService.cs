@@ -148,6 +148,7 @@ public class DashboardService : IDashboardService
                 Id = s.Id,
                 ShippingDate = s.ShippingDate,
                 Status = GetStatusName(s.CurrentState),
+                CurrentState = s.CurrentState,
                 UserSender = s.Sender != null ? new UserSenderDto
                 {
                     SenderName = s.Sender.SenderName
