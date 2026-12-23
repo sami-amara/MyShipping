@@ -1,5 +1,78 @@
 ﻿@model ShippingTypeDto
 
+@{
+    var isNew = Model.Id == Guid.Empty;
+    ViewData["Title"] = Shipping.ShippingTypes;
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title">
+            <span class="page-title-icon bg-gradient-primary text-white me-2"><i class="mdi mdi-truck-delivery"></i></span>@Shipping.ShippingTypes
+        </h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a asp-area="admin" asp-controller="ShippingTypes" asp-action="Index">@Shipping.ShippingTypes</a></li>
+                <li class="breadcrumb-item active" aria-current="page">@(isNew ? Actions.AddNew : Actions.Edit)</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h4 class="card-title mb-4">@(isNew ? Actions.AddNew : Actions.Edit)</h4>
+
+            <form id="shippingTypeForm" method="post" asp-area="admin" asp-controller="ShippingTypes" asp-action="Save" novalidate>
+                <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                <input asp-for="Id" type="hidden" />
+
+                <div class="mb-3">
+                    <label asp-for="ShippingTypeAname" class="form-label">@Labels.NameAr</label>
+                    <input asp-for="ShippingTypeAname" type="text" class="form-control" dir="rtl" placeholder="@Labels.NameAr" autocomplete="off" />
+                    <span asp-validation-for="ShippingTypeAname" class="text-danger d-block mt-1"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="ShippingTypeEname" class="form-label">@Labels.NameEn</label>
+                    <input asp-for="ShippingTypeEname" type="text" class="form-control" placeholder="@Labels.NameEn" autocomplete="off" />
+                    <span asp-validation-for="ShippingTypeEname" class="text-danger d-block mt-1"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="ShippingFactor" class="form-label">@Labels.Factor</label>
+                    <input asp-for="ShippingFactor" type="number" step="0.01" min="0.25" max="10" class="form-control" placeholder="@Labels.Factor" />
+                    <span asp-validation-for="ShippingFactor" class="text-danger d-block mt-1"></span>
+                </div>
+
+                <button type="submit" class="btn btn-gradient-primary me-2">@Actions.Save</button>
+                <a asp-area="admin" asp-controller="ShippingTypes" asp-action="Index" class="btn btn-outline-secondary">@ResourceTextHelper.L("BackToList", "Back to list")</a>
+            </form>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_AlertMessage")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @model ShippingTypeDto
+
 
 
 
@@ -9,8 +82,8 @@
         <h3 class="page-title"> @Shipping.ShippingTypes </h3>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="#"></a></li>
-                <li class="breadcrumb-item active" aria-current="page">Form elements</li>
+               
+                <li class="breadcrumb-item active" aria-current="page">@ResourceTextHelper.L("FormElements", "Form Elements")</li>
             </ol>
         </nav>
     </div>
@@ -23,7 +96,7 @@
                         <h4 class="card-title">@Shipping.ShippingTypes</h4>
                         <p class="card-description"></p>
 
-                        @* Show validation summary only after POST *@
+                      
                         @if (!ViewData.ModelState.IsValid && ViewContext.HttpContext.Request.Method == "POST")
                         {
                             <div class="alert alert-danger">
@@ -70,4 +143,4 @@
     <script src="~/Admin/assets/js/admin-form-validator.js" asp-append-version="true"></script>
 }
 
-
+ *@

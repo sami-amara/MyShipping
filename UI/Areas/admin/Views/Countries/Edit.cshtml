@@ -1,5 +1,73 @@
 ﻿@model CountryDto
 
+@{
+    var isNew = Model.Id == Guid.Empty;
+    ViewData["Title"] = Labels.Countries;
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title">
+            <span class="page-title-icon bg-gradient-primary text-white me-2"><i class="mdi mdi-earth"></i></span>@Labels.Countries
+        </h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a asp-area="admin" asp-controller="Countries" asp-action="Index">@Labels.Countries</a></li>
+                <li class="breadcrumb-item active" aria-current="page">@(isNew ? Actions.AddNew : Actions.Edit)</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h4 class="card-title mb-4">@(isNew ? Actions.AddNew : Actions.Edit)</h4>
+
+            <form id="countryForm" method="post" asp-area="admin" asp-controller="Countries" asp-action="Save" novalidate>
+                <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                <input asp-for="Id" type="hidden" />
+
+                <div class="mb-3">
+                    <label asp-for="CountryAname" class="form-label">@Labels.NameAr</label>
+                    <input asp-for="CountryAname" type="text" class="form-control" dir="rtl" placeholder="@Labels.NameAr" autocomplete="off" />
+                    <span asp-validation-for="CountryAname" class="text-danger d-block mt-1"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="CountryEname" class="form-label">@Labels.NameEn</label>
+                    <input asp-for="CountryEname" type="text" class="form-control" placeholder="@Labels.NameEn" autocomplete="off" />
+                    <span asp-validation-for="CountryEname" class="text-danger d-block mt-1"></span>
+                </div>
+
+                <button type="submit" class="btn btn-gradient-primary me-2">@Actions.Save</button>
+                <a asp-area="admin" asp-controller="Countries" asp-action="Index" class="btn btn-outline-secondary">@ResourceTextHelper.L("BackToList", "Back to list")</a>
+            </form>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_AlertMessage")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @model CountryDto
+
 @if (!ViewData.ModelState.IsValid && ViewContext.HttpContext.Request.Method == "POST")
 {
     <div class="alert alert-danger">
@@ -12,8 +80,8 @@
         <h3 class="page-title"> @Labels.Countries </h3>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="#"></a></li>
-                <li class="breadcrumb-item active" aria-current="page">Form elements</li>
+              
+                <li class="breadcrumb-item active" aria-current="page">@ResourceTextHelper.L("FormElements", "Form Elements")</li>
             </ol>
         </nav>
     </div>
@@ -64,3 +132,4 @@
  
 
 
+ *@

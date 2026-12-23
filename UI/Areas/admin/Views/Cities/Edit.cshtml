@@ -1,5 +1,88 @@
 ﻿@model CityDto
 
+@{
+    var isNew = Model.Id == Guid.Empty;
+    ViewData["Title"] = Labels.Cities;
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title">
+            <span class="page-title-icon bg-gradient-primary text-white me-2"><i class="mdi mdi-city"></i></span>@Labels.Cities
+        </h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a asp-area="admin" asp-controller="Cities" asp-action="Index">@Labels.Cities</a></li>
+                <li class="breadcrumb-item active" aria-current="page">@(isNew ? Actions.AddNew : Actions.Edit)</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h4 class="card-title mb-4">@(isNew ? Actions.AddNew : Actions.Edit)</h4>
+
+            <form id="cityForm" method="post" asp-area="admin" asp-controller="Cities" asp-action="Save" novalidate>
+                <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                <input asp-for="Id" type="hidden" />
+
+                <div class="mb-3">
+                    <label asp-for="CityAname" class="form-label">@Labels.NameAr</label>
+                    <input asp-for="CityAname" type="text" class="form-control" dir="rtl" placeholder="@Labels.NameAr" autocomplete="off" />
+                    <span asp-validation-for="CityAname" class="text-danger d-block mt-1"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="CityEname" class="form-label">@Labels.NameEn</label>
+                    <input asp-for="CityEname" type="text" class="form-control" placeholder="@Labels.NameEn" autocomplete="off" />
+                    <span asp-validation-for="CityEname" class="text-danger d-block mt-1"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="CountryId" class="form-label">@Labels.CountryName</label>
+                    <select asp-for="CountryId" class="form-select"
+                            asp-items="@(new SelectList(ViewBag.Countries, "Id", "CountryEname"))">
+                        <option value="">@Labels.SelectCountry</option>
+                    </select>
+                    <span asp-validation-for="CountryId" class="text-danger d-block mt-1"></span>
+                </div>
+
+                <button type="submit" class="btn btn-gradient-primary me-2">@Actions.Save</button>
+                <a asp-area="admin" asp-controller="Cities" asp-action="Index" class="btn btn-outline-secondary">@ResourceTextHelper.L("BackToList", "Back to list")</a>
+            </form>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_AlertMessage")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @model CityDto
+
 
 @if (!ViewData.ModelState.IsValid && ViewContext.HttpContext.Request.Method == "POST")
 {
@@ -10,7 +93,7 @@
         <h3 class="page-title"> @Labels.Cities </h3>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="#">@Labels.Home</a></li>
+         
                 <li class="breadcrumb-item active" aria-current="page">@Labels.Cities</li>
             </ol>
         </nav>
@@ -58,7 +141,7 @@
 
 
 
-
+ *@
 
 
 
