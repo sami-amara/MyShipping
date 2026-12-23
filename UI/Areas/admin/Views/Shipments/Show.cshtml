@@ -23,9 +23,12 @@
     var canReturn = (Is(ShipmentStatusEnum.Shipped) || Is(ShipmentStatusEnum.Delivered)) && (isAdmin || isOperationManager);
     var canCancel = (Is(ShipmentStatusEnum.Created) || Is(ShipmentStatusEnum.Updated) || Is(ShipmentStatusEnum.Approved) || Is(ShipmentStatusEnum.ReadyForShipping))
                     && isAdmin;
-    var canRefund = isPaid && isAdmin
-                    && !Is(ShipmentStatusEnum.Shipped) && !Is(ShipmentStatusEnum.Delivered)
-                    && !Is(ShipmentStatusEnum.Cancelled) && !Is(ShipmentStatusEnum.Returned) && !Is(ShipmentStatusEnum.Refunded);
+    var canRefund = isPaid && isAdmin 
+    && (Is(ShipmentStatusEnum.Created) || Is(ShipmentStatusEnum.Updated) || Is(ShipmentStatusEnum.Approved)
+    || Is(ShipmentStatusEnum.ReadyForShipping) || Is(ShipmentStatusEnum.Returned));
+    // var canRefund = isPaid && isAdmin
+    //                 && !Is(ShipmentStatusEnum.Shipped) && !Is(ShipmentStatusEnum.Delivered)
+    //                 && !Is(ShipmentStatusEnum.Cancelled) && !Is(ShipmentStatusEnum.Returned) && !Is(ShipmentStatusEnum.Refunded);
     var canDelete = Is(ShipmentStatusEnum.Created) && !isPaid && isAdmin;
 
     string Dash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
