@@ -54,7 +54,7 @@ namespace UI.Areas.admin.Controllers
         /// <param name="sortBy">Column to sort by (default="CreatedDate")</param>
         /// <param name="sortDir">Sort direction: "asc" or "desc" (default="desc")</param>
         /// <returns>View with ShipmentsIndexViewModel containing paged results and pagination info</returns>
-        public async Task<IActionResult> List(string q = null, int? status = null, bool? isPaid = null, int page = 1, int pageSize = 10,
+        public async Task<IActionResult> List(string? q = null, int? status = null, bool? isPaid = null, int page = 1, int pageSize = 10,
             string sortBy = "CreatedDate", string sortDir = "desc")
         {
             try
@@ -136,7 +136,7 @@ namespace UI.Areas.admin.Controllers
                     Pager = pager,             // Pagination UI info (page links)
                     SortBy = sortBy,           // Current sort column (for maintaining state)
                     SortDir = sortDir,         // Current sort direction (for toggle)
-                    Search = q,                // Current search term (for maintaining state)
+                    Search = q ?? string.Empty, // Current search term (for maintaining state)
                     StatusFilter = status,     // Current status filter (for dropdown)
                     IsPaidFilter = isPaid      // Current payment filter (for checkbox)
                 };
@@ -165,10 +165,10 @@ namespace UI.Areas.admin.Controllers
                 var vm = new ShipmentsIndexViewModel 
                 { 
                     Paged = empty,
-                    Pager = pager, 
-                    SortBy = sortBy, 
-                    SortDir = sortDir, 
-                    Search = q 
+                    Pager = pager,
+                    SortBy = sortBy,
+                    SortDir = sortDir,
+                    Search = q ?? string.Empty
                 };
                 return View(vm);
             }
@@ -269,23 +269,7 @@ namespace UI.Areas.admin.Controllers
         }
 
 
-        [Authorize(Roles = $"{RoleNames.Admin}")]
-        public async Task<ActionResult> Delete(Guid id)
-        {
-            if (id == Guid.Empty) return BadRequest();
-            try
-            {
-                var dto = await _shipmentQuery.GetByIdAsync(id);
-                if (dto == null) return NotFound();
-                return View(dto);
-            }
-            catch (ShipmentLoadException ex)
-            {
-                _logger.LogWarning(ex, "Failed to load shipment for SoftDelete {Id}", id);
-                return StatusCode(500);
-            }
-
-        }
+       
 
         // GET: ShipmentsController/Cancel/{id}
         [HttpGet]
@@ -350,30 +334,6 @@ namespace UI.Areas.admin.Controllers
                 return StatusCode(500);
             }
         }
-
-
-
-        // GET: ShipmentsController/SoftDelete/{id}
-        [HttpGet]
-        [Route("SoftDelete/{id}")]
-        [Authorize(Roles = $"{RoleNames.Admin}")]
-        public async Task<IActionResult> SoftDelete(Guid id)
-        {
-            if (id == Guid.Empty) return BadRequest();
-            try
-            {
-                var dto = await _shipmentQuery.GetByIdAsync(id);
-                if (dto == null) return NotFound();
-                return View(dto);
-            }
-            catch (ShipmentLoadException ex)
-            {
-                _logger.LogWarning(ex, "Failed to load shipment for SoftDelete {Id}", id);
-                return StatusCode(500);
-            }
-        }
-
-
 
         /// <summary>
         /// Shows detailed information about a specific shipment
