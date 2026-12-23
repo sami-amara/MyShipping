@@ -11,6 +11,251 @@
     var q = Model?.Search ?? string.Empty;
     var selectedStatus = Model?.StatusFilter;
     var selectedPaymentStatus = Model?.IsPaidFilter;
+
+    // Same list, another page, with search, status and payment filters kept
+    string PageUrl(int page) => Url.Action("List", "Shipments", new
+    {
+        page,
+        q,
+        status = selectedStatus,
+        isPaid = selectedPaymentStatus
+    }) ?? "#";
+
+    bool IsAdminOrReviewer = User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.Reviewer);
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title">
+            <span class="page-title-icon bg-gradient-primary text-white me-2">
+                <i class="mdi mdi-truck-delivery"></i>
+            </span>@ViewData["Title"]
+        </h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item">@AppResource.Labels.Configurations</li>
+                <li class="breadcrumb-item active" aria-current="page">@ViewData["Title"]</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h4 class="card-title">@ViewData["Title"]</h4>
+
+            <form asp-action="List" asp-controller="Shipments" method="get" class="mb-4">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-4">
+                        <input type="text" name="q" class="form-control shipment-search-control"
+                               placeholder="@(AppResource.Labels.SearchByShipment ?? "Search by sender, receiver, or tracking number...")"
+                               value="@q" />
+                    </div>
+                    <div class="col-md-4">
+                        @await Html.PartialAsync("_StatusFilterDropdown", (selectedStatus, selectedPaymentStatus))
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-gradient-primary d-inline-flex align-items-center justify-content-center w-100 shipment-search-btn">
+                            <i class="mdi mdi-magnify shipment-search-icon"></i>
+                            <span>@(AppResource.Labels.Search ?? "Search")</span>
+                        </button>
+                    </div>
+                    <div class="col-md-2">
+                        <a asp-action="List" asp-controller="Shipments"
+                           class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center w-100 shipment-search-btn">
+                            <i class="mdi mdi-refresh shipment-search-icon"></i>
+                            <span>@(AppResource.Labels.Clear ?? "Clear")</span>
+                        </a>
+                    </div>
+                </div>
+            </form>
+
+            @if (paged.Items.Any())
+            {
+                var counter = (pager.Page - 1) * pager.PageSize + 1;
+
+                @* Keep the column order: AdminListShipmentsSignalR.js patches cell 7 (payment) and cell 8 (status) *@
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>@AppResource.Labels.TrackingNumber</th>
+                                <th>@AppResource.Labels.OrderDate</th>
+                                <th>@AppResource.Labels.ShippingValue</th>
+                                <th>@AppResource.Labels.SenderName</th>
+                                <th>@AppResource.Labels.ReceiverName</th>
+                                <th>@(AppResource.Labels.PaymentStatus ?? "Payment")</th>
+                                <th>@AppResource.Labels.Status</th>
+                                <th class="text-end">@AppResource.Labels.Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var shipment in paged.Items)
+                            {
+                                var state = shipment?.CurrentState ?? 0;
+                                var isPaid = shipment?.IsPaid ?? false;
+                                var canDecide = state == (int)ShipmentStatusEnum.Created || state == (int)ShipmentStatusEnum.Updated;
+
+                                <tr data-id="@shipment?.Id">
+                                    <td>@counter</td>
+                                    <td>
+                                        @if (shipment?.TrackingNumber.HasValue == true)
+                                        {
+                                            <code>@shipment.TrackingNumber.Value</code>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                               @*      <td class="text-nowrap">@(shipment?.ShippingDate.ToString("yyyy-MM-dd") ?? "-")</td> *@
+                                    <td class="text-nowrap">@(shipment?.CreatedDate.ToString("yyyy-MM-dd") ?? "-")</td>
+                                    <td>@(shipment?.PackageValue != null ? string.Format(System.Globalization.CultureInfo.GetCultureInfo("en-US"), "{0:C}", shipment.PackageValue) : "-")</td>
+                                    <td>@(shipment?.UserSender?.SenderName ?? "-")</td>
+                                    <td>@(shipment?.UserReceiver?.ReceiverName ?? "-")</td>
+
+                                    @* Payment *@
+                                    <td>
+                                        @if (isPaid)
+                                        {
+                                            <span class="badge-soft badge-soft-success"><i class="mdi mdi-check-circle-outline"></i>@(AppResource.Labels.Paid ?? "Paid")</span>
+                                        }
+                                        else if (state == (int)ShipmentStatusEnum.Refunded)
+                                        {
+                                            <span class="badge-soft badge-soft-warning"><i class="mdi mdi-cash-refund"></i>@(AppResource.Labels.Refunded ?? "Refunded")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-soft badge-soft-neutral"><i class="mdi mdi-close-circle-outline"></i>@(AppResource.Labels.UnPaid ?? "Unpaid")</span>
+                                        }
+                                    </td>
+
+                                    @* Shipment status *@
+                                    <td>
+                                        <div class="admin-shipments-status-wrapper">
+                                            @ShipmentHelpers.StatusBadge(shipment)
+                                        </div>
+                                    </td>
+
+                                    @* Actions: only what the current user can do now *@
+                                    <td class="text-end text-nowrap">
+                                        <a asp-action="Show" asp-controller="Shipments" asp-route-id="@shipment?.Id"
+                                           class="btn btn-sm btn-outline-secondary" title="@(AppResource.Labels.Show ?? "Show")">
+                                            <i class="mdi mdi-eye-outline"></i>
+                                        </a>
+
+                                        @if (canDecide && isPaid && IsAdminOrReviewer)
+                                        {
+                                            <a asp-action="Approve" asp-controller="Shipments" asp-route-id="@shipment?.Id"
+                                               class="btn btn-sm btn-gradient-success ms-1" title="Approve">
+                                                <i class="mdi mdi-check"></i>
+                                            </a>
+                                        }
+                                        else if (canDecide && !isPaid && IsAdminOrReviewer)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary ms-1" title="Payment Required" disabled>
+                                                <i class="mdi mdi-lock-outline"></i>
+                                            </button>
+                                        }
+
+                                        @if (state == (int)ShipmentStatusEnum.Approved &&
+                                             (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.Operation)))
+                                        {
+                                            <a asp-action="MakeShipmentReadyForShipp" asp-controller="Shipments" asp-route-id="@shipment?.Id"
+                                               class="btn btn-sm btn-gradient-primary ms-1" title="Mark Ready">
+                                                <i class="mdi mdi-truck-fast"></i>
+                                            </a>
+                                        }
+
+                                        @if (state == (int)ShipmentStatusEnum.ReadyForShipping &&
+                                             (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.OperationManager)))
+                                        {
+                                            <a asp-action="Shipped" asp-controller="Shipments" asp-route-id="@shipment?.Id"
+                                               class="btn btn-sm btn-gradient-success ms-1" title="Mark Shipped">
+                                                <i class="mdi mdi-truck-check"></i>
+                                            </a>
+                                        }
+                                    </td>
+                                </tr>
+                                counter++;
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (pager.TotalPages > 1)
+                {
+                    <nav aria-label="Shipment pagination" class="mt-4">
+                        <ul class="pagination justify-content-center">
+                            <li class="page-item @(pager.HasPrevious ? "" : "disabled")">
+                                <a class="page-link" href="@PageUrl(pager.PrevPage)">&laquo; @(AppResource.Labels.Previous ?? "Previous")</a>
+                            </li>
+                            @for (var i = pager.Start; i <= pager.End; i++)
+                            {
+                                <li class="page-item @(i == pager.Page ? "active" : "")">
+                                    <a class="page-link" href="@PageUrl(i)">@i</a>
+                                </li>
+                            }
+                            <li class="page-item @(pager.HasNext ? "" : "disabled")">
+                                <a class="page-link" href="@PageUrl(pager.NextPage)">@(AppResource.Labels.Next ?? "Next") &raquo;</a>
+                            </li>
+                        </ul>
+                    </nav>
+                }
+
+                <p class="text-center text-muted small mb-0">
+                    @AppResource.Labels.Page @pager.Page @AppResource.Labels.Of @pager.TotalPages — @AppResource.Labels.Showing @paged.Items.Count() @AppResource.Labels.Of @paged.TotalCount
+                </p>
+            }
+            else
+            {
+                <div class="alert alert-info mb-0">
+                    <strong><i class="mdi mdi-information-outline me-1"></i>@(AppResource.Labels.NoRecordsFound ?? "No records found")</strong>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts
+{
+    <script src="~/Modules/AdminListShipments.js"></script>
+    <script src="~/Modules/ChangeStatus.js"></script>
+    <script src="~/Modules/UpdateStatus.js"></script>
+    <script src="~/Shared/js/signalr-client.js"></script>
+    <script src="~/Modules/AdminListShipmentsSignalR.js"></script>
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* @using Business.DTOS
+@using Business.Services.Shipment
+@model UI.Models.ShipmentsIndexViewModel
+@using Business.Constants
+
+@{
+    Layout = "~/Areas/admin/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = AppResource.Labels.Shipments ?? "Shipments";
+    var paged = Model?.Paged ?? new DataAccessLayer.Model.PagedResult<ShippmentDto>();
+    var pager = Model?.Pager ?? new UI.Models.PaginationInfo();
+    var q = Model?.Search ?? string.Empty;
+    var selectedStatus = Model?.StatusFilter;
+    var selectedPaymentStatus = Model?.IsPaidFilter;
 }
 
 <div class="content-wrapper">
@@ -35,7 +280,7 @@
                 <div class="card-body">
                     <h4 class="card-title">@ViewData["Title"]</h4>
 
-                    @* ✅ Enhanced search with consistent sizing and spacing *@
+                   
                     <form asp-action="List" asp-controller="Shipments" method="get" class="mb-3">
                         <div class="row g-2 align-items-center">
                             <div class="col-md-4">
@@ -119,7 +364,7 @@
                                             </td>
                                             <td class="align-middle">
                                                 <div class="btn-group" role="group">
-                                                    <a asp-action="Show" asp-controller="Shipments" asp-route-id="@shipment.Id"
+                                                    <a asp-action="Show" asp-controller="Shipments" asp-route-id="@shipment?.Id"
                                                            class="btn btn-sm btn-outline-secondary ms-1" title="Show">
                                                         <i class="mdi mdi-file-document-box"></i>
                                                     </a>
@@ -168,13 +413,13 @@
                                                     }
 
 
-                                                    @* ✅ Only allow approval if Created/Updated AND isPaid *@
+                                                 
                                                     @if (((shipment?.CurrentState ?? 0) == (int)ShipmentStatusEnum.Created || 
                                                     (shipment?.CurrentState ?? 0) == (int)ShipmentStatusEnum.Updated)
                                                         && (shipment?.IsPaid ?? false)
                                                         && (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.Reviewer)))
                                                     {
-                                                        <a asp-action="Approve" asp-controller="Shipments" asp-route-id="@shipment.Id"
+                                                        <a asp-action="Approve" asp-controller="Shipments" asp-route-id="@shipment?.Id"
                                                                class="btn btn-sm btn-gradient-success ms-1" title="Approve">
                                                             <i class="mdi mdi-check"></i>
                                                         </a>
@@ -191,7 +436,7 @@
                                                     @if ((shipment?.CurrentState ?? 0) == (int)ShipmentStatusEnum.Approved &&
                                                         (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.Operation)))
                                                     {
-                                                        <a asp-action="MakeShipmentReadyForShipp" asp-controller="Shipments" asp-route-id="@shipment.Id"
+                                                        <a asp-action="MakeShipmentReadyForShipp" asp-controller="Shipments" asp-route-id="@shipment?.Id"
                                                                class="btn btn-sm btn-gradient-primary ms-1" title="Mark Ready">
                                                             <i class="mdi mdi-truck-fast"></i>
                                                         </a>
@@ -200,7 +445,7 @@
                                                     @if ((shipment?.CurrentState ?? 0) == (int)ShipmentStatusEnum.ReadyForShipping &&
                                                         (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.OperationManager)))
                                                     {
-                                                        <a asp-action="Shipped" asp-controller="Shipments" asp-route-id="@shipment.Id"
+                                                        <a asp-action="Shipped" asp-controller="Shipments" asp-route-id="@shipment?.Id"
                                                                class="btn btn-sm btn-gradient-success ms-1" title="Mark Shipped">
                                                             <i class="mdi mdi-truck-check"></i>
                                                         </a>
@@ -253,7 +498,7 @@
             </div>
         </div>
     </div>
-</div>
+</div> 
 
 @section Scripts
 {
@@ -262,4 +507,4 @@
     <script src="~/Modules/UpdateStatus.js"></script>
     <script src="~/Shared/js/signalr-client.js"></script>
     <script src="~/Modules/AdminListShipmentsSignalR.js"></script>
-}
+}*@

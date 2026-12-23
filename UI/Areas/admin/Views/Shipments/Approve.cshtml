@@ -1,4 +1,179 @@
-﻿
+﻿@using Business.DTOS
+@using Business.Constants
+@model Business.DTOS.ShippmentDto
+
+@{
+    Layout = "~/Areas/admin/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = AppResource.Labels.ApproveShipment ?? "Approve Shipment";
+
+    var state = Model?.CurrentState ?? 0;
+    var waitingForApproval = state == (int)ShipmentStatusEnum.Created || state == (int)ShipmentStatusEnum.Updated;
+    var canApprove = waitingForApproval
+                     && (Model?.IsPaid ?? false)
+                     && (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.Reviewer));
+
+    string Dash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    string Address(params string?[] parts) => Dash(string.Join(", ", parts.Where(p => !string.IsNullOrWhiteSpace(p))));
+}
+
+<div class="content-wrapper">
+    <div class="page-header">
+        <h3 class="page-title">
+            <span class="page-title-icon bg-gradient-primary text-white me-2">
+                <i class="mdi mdi-check-decagram"></i>
+            </span>@ViewData["Title"]
+        </h3>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a asp-action="List">@AppResource.Labels.Shipments</a></li>
+                <li class="breadcrumb-item active" aria-current="page">@ViewData["Title"]</li>
+            </ol>
+        </nav>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <input type="hidden" id="shipmentId" value="@Model?.Id" />
+
+            <div class="d-flex justify-content-between align-items-start mb-4">
+                <div>
+                    <h4 class="card-title mb-1">@AppResource.Labels.TrackingNumber</h4>
+                    <code class="fs-6">@(Model?.TrackingNumber?.ToString("F0") ?? "-")</code>
+                    <div class="text-muted small mt-1">@AppResource.Labels.OrderDate: @(Model?.CreatedDate.ToString("yyyy-MM-dd HH:mm") ?? "-")</div>
+                </div>
+                <div class="d-flex gap-2 align-items-center">
+                    @if (Model?.IsPaid ?? false)
+                    {
+                        <span class="badge-soft badge-soft-success"><i class="mdi mdi-check-circle-outline"></i>@(AppResource.Labels.Paid ?? "Paid")</span>
+                    }
+                    else
+                    {
+                        <span class="badge-soft badge-soft-neutral"><i class="mdi mdi-close-circle-outline"></i>@(AppResource.Labels.UnPaid ?? "Unpaid")</span>
+                    }
+                    @ShipmentHelpers.StatusBadge(Model)
+                </div>
+            </div>
+
+            @if (!(Model?.IsPaid ?? false))
+            {
+                <div class="alert alert-warning">
+                    <i class="mdi mdi-alert-outline me-1"></i>
+                    @ResourceTextHelper.L("ApproveUnpaidWarning", "This shipment is not paid. Payment is required before approval.")
+                </div>
+            }
+            else if (!waitingForApproval)
+            {
+                <div class="alert alert-info">
+                    <i class="mdi mdi-information-outline me-1"></i>
+                    @ResourceTextHelper.L("ApproveNotWaiting", "This shipment is not waiting for approval.")
+                </div>
+            }
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="text-primary mb-3"><i class="mdi mdi-upload me-1"></i>@ResourceTextHelper.L("Sender", "Sender")</h6>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">@AppResource.Labels.SenderName</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserSender?.SenderName)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Contact</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserSender?.Contact)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Phone</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserSender?.Phone)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Email</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserSender?.Email)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Address</dt>
+                            <dd class="col-sm-8">@Address(Model?.UserSender?.Address, Model?.UserSender?.Address2, Model?.UserSender?.Address3, Model?.UserSender?.PostalCode, Model?.UserSender?.CityName, Model?.UserSender?.CountryName)</dd>
+                        </dl>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="text-primary mb-3"><i class="mdi mdi-download me-1"></i>@ResourceTextHelper.L("Receiver", "Receiver")</h6>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">@AppResource.Labels.ReceiverName</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserReceiver?.ReceiverName)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Contact</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserReceiver?.Contact)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Phone</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserReceiver?.Phone)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Email</dt>
+                            <dd class="col-sm-8">@Dash(Model?.UserReceiver?.Email)</dd>
+                            <dt class="col-sm-4">@AppResource.Labels.Address</dt>
+                            <dd class="col-sm-8">@Address(Model?.UserReceiver?.Address, Model?.UserReceiver?.PostalCode, Model?.UserReceiver?.CityName, Model?.UserReceiver?.CountryName)</dd>
+                        </dl>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="text-primary mb-3"><i class="mdi mdi-package-variant-closed me-1"></i>@ResourceTextHelper.L("PackageDetails", "Package")</h6>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-5">@AppResource.Labels.PackagingPackage</dt>
+                            <dd class="col-sm-7">@Dash(Model?.PackagingName)</dd>
+                            <dt class="col-sm-5">@AppResource.Labels.Weight</dt>
+                            <dd class="col-sm-7">@Model?.Weight</dd>
+                            <dt class="col-sm-5">@AppResource.Labels.Length × @AppResource.Labels.Width × @AppResource.Labels.Height</dt>
+                            <dd class="col-sm-7">@Model?.Length × @Model?.Width × @Model?.Height</dd>
+                            <dt class="col-sm-5">@AppResource.Labels.DeclaredValue</dt>
+                            <dd class="col-sm-7">@(Model != null ? string.Format(System.Globalization.CultureInfo.GetCultureInfo("en-US"), "{0:C}", Model.PackageValue) : "-")</dd>
+                        </dl>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="text-primary mb-3"><i class="mdi mdi-truck-fast-outline me-1"></i>@ResourceTextHelper.L("ShippingAndPayment", "Shipping and payment")</h6>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-5">@AppResource.Labels.ShippingType</dt>
+                            <dd class="col-sm-7">@Dash(Model?.ShippingTypeName)</dd>
+                            <dt class="col-sm-5">@ResourceTextHelper.L("ShipDate", "Ship date")</dt>
+                            <dd class="col-sm-7">@(Model?.ShippingDate.ToString("yyyy-MM-dd") ?? "-")</dd>
+                            <dt class="col-sm-5">@AppResource.Labels.PaymentMethod</dt>
+                            <dd class="col-sm-7">@Dash(Model?.PaymentMethodName)</dd>
+                            <dt class="col-sm-5">@AppResource.Labels.ShippingRate</dt>
+                            <dd class="col-sm-7">@(Model?.ShippingRate != null ? string.Format(System.Globalization.CultureInfo.GetCultureInfo("en-US"), "{0:C}", Model.ShippingRate) : "-")</dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between mt-4">
+                <a asp-action="List" class="btn btn-outline-secondary">
+                    <i class="mdi mdi-arrow-left"></i> @(AppResource.Labels.BackToList ?? "Back to list")
+                </a>
+
+                @if (canApprove)
+                {
+                    <button type="button" id="btnApprove" class="btn btn-gradient-success">
+                        <i class="mdi mdi-check"></i> @ResourceTextHelper.L("ApproveAction", "Approve")
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/Modules/ShipmentApiClient.js" asp-append-version="true"></script>
+    <script src="~/Modules/Approve.js" asp-append-version="true"></script>
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@* 
 
 @using Business.DTOS
 @model Business.DTOS.ShippmentDto
@@ -25,7 +200,7 @@
         <h3 class="page-title">
             <span class="page-title-icon bg-gradient-primary text-white me-2">
                 <i class="mdi mdi-truck-delivery"></i>
-            </span> @ViewData["Title"]
+            </span> @(ViewData?["Title"]?.ToString() ?? string.Empty)
         </h3>
         <nav aria-label="breadcrumb">
             <ul class="breadcrumb">
@@ -40,9 +215,9 @@
             <div class="card">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-start mb-3">
-                        <h4 class="card-title mb-0">@ViewData["Title"]</h4>
+                        <h4 class="card-title mb-0">@ViewData?["Title"]</h4>
 
-                        @* Payment Status Badge *@
+                      
                         <div>
                             @if (Model?.IsPaid ?? false)
                             {
@@ -61,7 +236,6 @@
                         </div>
                     </div>
 
-                    @* Warning message if unpaid *@
                     @if (!(Model?.IsPaid ?? false))
                     {
                         <div class="alert alert-warning" role="alert">
@@ -76,14 +250,14 @@
 
                             @Html.AntiForgeryToken()
                             
-                              @*     <input type="hidden" asp-for="Id" /> *@
+                           
                             <input type="hidden" asp-for="SenderId" />
                             <input type="hidden" asp-for="ReceiverId" />
                             <input type="hidden" asp-for="TrackingNumber" />
                                                  
                             <input type="hidden" asp-for="ShippingRate" />
                             <input type="hidden" asp-for="PaymentMethodId" />
-                        @*     <input type="hidden" asp-for="IsPaid" /> *@
+                   
                             <input type="hidden" asp-for="Id" name="Id" /> 
                     <input type="hidden" name="SenderId" value="@((Model?.UserSender?.UserId != null) ? Model.UserSender.UserId.ToString() : "00000000-0000-0000-0000-000000000000")" />
                     <input type="hidden" name="ReceiverId" value="@((Model?.UserReceiver?.UserId != null) ? Model.UserReceiver.UserId.ToString() : "00000000-0000-0000-0000-000000000000")" />
@@ -232,11 +406,7 @@
                                         <label for="receiverCountry">@AppResource.Labels.Country<sup>*</sup></label>
                                         <select id="receiverCountry" name="ReceiverCountry" class="form-control" required>
                                             <option value="">@AppResource.Labels.Country</option>
-                                            <option value="United States">United States</option>
-                                            <option value="Canada">Canada</option>
-                                            <option value="France">France</option>
-                                            <option value="Germany">Germany</option>
-                                            <option value="Greece">Greece</option>
+                                         
                                         </select>
 
                                     </div>
@@ -455,14 +625,13 @@
                                         </div>
                                     </div>
                                     <div class="review">
-                                        <h3>@AppResource.Labels.PickupAddress <a href="" title="Edit" class="btn-edit">Edit</a></h3>
+                                        
                                         <p>
-                                            Lorem Ipsum is simply dummy text<br>
-                                            of the printing and typesetting industry. Lorem Ipsum has been the industry's standard dummy text ever since the 1500s.
+                                            @ResourceTextHelper.L("PlaceholderAddressDescription", "Shipping address details will be shown here.")
                                         </p>
                                     </div>
                                     <div class="review">
-                                        <h3>@AppResource.Labels.PickupDetails <a href="" title="Edit" class="btn-edit">Edit</a></h3>
+                                        <h3>@AppResource.Labels.PickupDetails @* <a href="" title="Edit" class="btn-edit">Edit</a> </h3>
                                         <p>
                                             Your pickup window: 9:00AM - 7:00PM<br>
                                             Pickup location: Front Door
@@ -517,7 +686,7 @@
     </div>
 </div>
 
-@* ✅ Shipment data defaults - loaded by PageEvents.js to pre-select dropdowns from the shipment's saved values *@
+
 <textarea id="shipment-defaults-json" class="d-none">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
 {
     defaultSenderCountryId   = (Model?.UserSender?.CountryId != null && Model.UserSender.CountryId != Guid.Empty) ? Model.UserSender.CountryId.ToString() : "",
@@ -563,14 +732,12 @@
     <script src="~/Modules/PageEvents.js"></script>
     <script src="~/Modules/ChangeStatus.js"></script>
 
-    @*   Using Generic ChangeStatus endpoint
-
-    @* Using Approval endpoint  *@
+ 
     <script src="~/Modules/Approve.js"></script>
 
 }
 
-
+ *@
 
 
 
