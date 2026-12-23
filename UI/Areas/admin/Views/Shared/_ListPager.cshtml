@@ -1,0 +1,31 @@
+﻿@{
+    var pager = ViewBag.Pager as UI.Models.PaginationInfo ?? new UI.Models.PaginationInfo();
+    var search = ViewBag.CurrentSearch as string;
+
+    // Same list, another page, with the search kept
+    string PageUrl(int page) => Url.Action("Index", new { page, search }) ?? "#";
+}
+
+@if (pager.TotalPages > 1)
+{
+    <nav aria-label="Pagination" class="mt-4">
+        <ul class="pagination justify-content-center">
+            <li class="page-item @(pager.HasPrevious ? "" : "disabled")">
+                <a class="page-link" href="@PageUrl(pager.PrevPage)">&laquo; @Labels.Previous</a>
+            </li>
+            @for (var p = pager.Start; p <= pager.End; p++)
+            {
+                <li class="page-item @(p == pager.Page ? "active" : "")">
+                    <a class="page-link" href="@PageUrl(p)">@p</a>
+                </li>
+            }
+            <li class="page-item @(pager.HasNext ? "" : "disabled")">
+                <a class="page-link" href="@PageUrl(pager.NextPage)">@Labels.Next &raquo;</a>
+            </li>
+        </ul>
+    </nav>
+}
+
+<p class="text-center text-muted small mb-0">
+    @Labels.Page @pager.Page @Labels.Of @pager.TotalPages — @ResourceTextHelper.L("TotalRecords", "Total"): @pager.TotalCount
+</p>
