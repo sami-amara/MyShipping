@@ -31,3 +31,5 @@ Logs/
 .vscode/
 *.swp
 *.swo
+# ASP.NET Core Data Protection keys (contain unencrypted key material)
+**/DataProtection-Keys/S
